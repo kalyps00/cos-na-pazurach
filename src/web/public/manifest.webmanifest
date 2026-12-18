@@ -1,0 +1,19 @@
+{
+  "name": "Coś na pazurach — Terminarz",
+  "short_name": "Coś na pazurach",
+  "description": "Terminarz wizyt i zapisy online dla studia stylizacji paznokci Coś na pazurach",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdf8f9",
+  "theme_color": "#c94f7c",
+  "lang": "pl",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

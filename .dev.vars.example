@@ -1,0 +1,27 @@
+# Skopiuj ten plik jako .dev.vars (lokalny development)
+# Na produkcji ustaw sekrety przez: npx wrangler secret put NAZWA
+
+# Hasło do panelu stylistki (/admin) — wymagane!
+ADMIN_PASSWORD=zmien-mnie-na-silne-haslo
+
+# Klucz do podpisywania ciasteczek sesji (min. 32 losowe znaki)
+SESSION_SECRET=losowy-tajny-klucz-sesji-min-32-znaki-123456
+
+# Opcjonalny adres publiczny aplikacji (do linków w mailach i na Telegramie)
+PUBLIC_URL=https://cosnapazurach.pl
+
+# === POWIADOMIENIA TELEGRAM DLA STYLISTKI (0 zł) ===
+# Utwórz bota przez @BotFather, a Chat ID sprawdź przez @userinfobot
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+
+# === E-MAILE DO KLIENTEK (0 zł) ===
+# Opcja A: Resend (najlepsze z własną domeną np. wizyty@cosnapazurach.pl)
+RESEND_API_KEY=
+
+# Opcja B: Brevo (działa też bez własnej domeny, np. z Gmaila)
+BREVO_API_KEY=
+
+# Adres nadawcy i nazwa wyświetlana
+SENDER_EMAIL=wizyty@cosnapazurach.pl
+SENDER_NAME=Coś na pazurach
