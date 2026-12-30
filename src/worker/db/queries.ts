@@ -16,7 +16,7 @@ import { getDayOfWeek, normalizePolishPhone } from '../domain/time';
 
 const DEFAULT_SETTINGS: StudioSettings = {
   studio_name: 'Coś na pazurach',
-  studio_subtitle: 'Stylizacja paznokci · Zapisy online',
+  studio_subtitle: '',
   studio_address: '',
   studio_phone: '',
   instagram_handle: '',

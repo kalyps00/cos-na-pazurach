@@ -350,10 +350,12 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
         <div className="max-w-lg mx-auto px-4 pt-6 pb-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-full mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                {studio.studio_subtitle}
-              </div>
+              {studio.studio_subtitle && (
+                <div className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-full mb-2">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {studio.studio_subtitle}
+                </div>
+              )}
               <h1 className="text-2xl font-bold tracking-tight">{studio.studio_name}</h1>
             </div>
             <button
