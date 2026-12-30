@@ -44,12 +44,20 @@ export const createPublicBookingSchema = z.object({
   client_email: optionalEmailSchema.optional().default(''),
   client_note: z.string().trim().max(400).optional().default(''),
   inspo_image_url: optionalImageUrlSchema.optional().default(''),
+  inspo_images: z
+    .array(optionalImageUrlSchema.refine((v) => v !== '', 'Pusty adres zdjęcia'))
+    .max(4, 'Możesz dodać maksymalnie 4 zdjęcia inspo')
+    .optional(),
   /** Pole pułapka na boty — musi być puste */
   website: z.string().max(0).optional().default(''),
 });
 
 export const updateBookingInspoSchema = z.object({
-  inspo_image_url: optionalImageUrlSchema,
+  inspo_image_url: optionalImageUrlSchema.optional(),
+  inspo_images: z
+    .array(optionalImageUrlSchema.refine((v) => v !== '', 'Pusty adres zdjęcia'))
+    .max(4, 'Możesz dodać maksymalnie 4 zdjęcia inspo')
+    .optional(),
 });
 
 export const reschedulePublicBookingSchema = z.object({

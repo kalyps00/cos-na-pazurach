@@ -45,6 +45,7 @@ export const app = createApp();
 export async function runScheduledTasks(env: Env, now: Date = new Date()): Promise<{
   remindersSent: number;
   dailyBriefSent: boolean;
+  inspoCleaned: number;
 }> {
   const settings = await getSettings(env.DB);
   const warsawNow = getNowInWarsaw(now);
@@ -126,7 +127,19 @@ export async function runScheduledTasks(env: Env, now: Date = new Date()): Promi
     }
   }
 
-  return { remindersSent, dailyBriefSent };
+  // 3. Automatyczne czyszczenie zdjęć inspo 3 dni po terminie wizyty (oraz od razu dla odwołanych)
+  const inspoCutoffDate = addDays(warsawNow.date, -3);
+  const cleanupRes = await env.DB.prepare(
+    `UPDATE appointments
+     SET inspo_image_url = '', updated_at = datetime('now')
+     WHERE inspo_image_url != ''
+       AND (date <= ? OR status = 'cancelled')`,
+  )
+    .bind(inspoCutoffDate)
+    .run();
+  const inspoCleaned = Number(cleanupRes.meta?.changes ?? 0);
+
+  return { remindersSent, dailyBriefSent, inspoCleaned };
 }
 
 export default {

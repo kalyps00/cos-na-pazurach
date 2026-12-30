@@ -91,7 +91,7 @@ export const publicApi = {
     client_phone: string;
     client_email: string;
     client_note: string;
-    inspo_image_url?: string;
+    inspo_images?: string[];
     website?: string;
   }) =>
     request<BookingConfirmation>('/api/public/bookings', {
@@ -117,12 +117,12 @@ export const publicApi = {
       },
     ),
 
-  updateBookingInspo: (token: string, inspoImageUrl: string) =>
-    request<{ ok: boolean; inspo_image_url: string }>(
+  updateBookingInspo: (token: string, inspoImages: string[]) =>
+    request<{ ok: boolean; inspo_image_url: string; inspo_images: string[] }>(
       `/api/public/bookings/${encodeURIComponent(token)}/inspo`,
       {
         method: 'POST',
-        body: JSON.stringify({ inspo_image_url: inspoImageUrl }),
+        body: JSON.stringify({ inspo_images: inspoImages }),
       },
     ),
 };

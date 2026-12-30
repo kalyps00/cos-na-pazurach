@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   ImagePlus,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -16,6 +17,7 @@ import type {
   DayAvailabilitySummary,
   SlotOption,
 } from '../../../shared/types';
+import { MAX_INSPO_IMAGES } from '../../../shared/inspo';
 import { publicApi } from '../lib/api';
 import {
   buildMonthGrid,
@@ -213,32 +215,49 @@ export function ManageBookingPage({
   };
 
   const handleInspoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !booking) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0 || !booking) return;
+    const current = booking.inspo_images ?? [];
+    const remaining = MAX_INSPO_IMAGES - current.length;
+    if (remaining <= 0) return;
+
     setSavingInspo(true);
     setError(null);
     setSuccessMsg(null);
     try {
-      const compressed = await compressImageFile(file);
-      const res = await publicApi.updateBookingInspo(token, compressed);
-      setBooking({ ...booking, inspo_image_url: res.inspo_image_url });
-      setSuccessMsg('Zdjęcie inspo zostało zapisane przy Twojej wizycie!');
+      const compressed: string[] = [];
+      for (const f of files.slice(0, remaining)) {
+        compressed.push(await compressImageFile(f, 560, 0.75));
+      }
+      const nextImages = [...current, ...compressed].slice(0, MAX_INSPO_IMAGES);
+      const res = await publicApi.updateBookingInspo(token, nextImages);
+      setBooking({
+        ...booking,
+        inspo_image_url: res.inspo_image_url,
+        inspo_images: res.inspo_images,
+      });
+      setSuccessMsg('Zdjęcia inspo zostały zapisane przy Twojej wizycie!');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nie udało się zapisać zdjęcia inspo.');
+      setError(err instanceof Error ? err.message : 'Nie udało się zapisać zdjęć inspo.');
     } finally {
       setSavingInspo(false);
       e.target.value = '';
     }
   };
 
-  const handleRemoveInspo = async () => {
+  const handleRemoveInspoAt = async (index: number) => {
     if (!booking) return;
+    const nextImages = (booking.inspo_images ?? []).filter((_, i) => i !== index);
     setSavingInspo(true);
     setError(null);
     try {
-      await publicApi.updateBookingInspo(token, '');
-      setBooking({ ...booking, inspo_image_url: '' });
-      setSuccessMsg('Usunięto zdjęcie inspo.');
+      const res = await publicApi.updateBookingInspo(token, nextImages);
+      setBooking({
+        ...booking,
+        inspo_image_url: res.inspo_image_url,
+        inspo_images: res.inspo_images,
+      });
+      setSuccessMsg('Zaktualizowano zdjęcia inspo.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się usunąć zdjęcia.');
     } finally {
@@ -342,47 +361,63 @@ export function ManageBookingPage({
 
               {booking.status === 'confirmed' && (
                 <div className="space-y-2.5">
-                  {/* Zdjęcie inspiracji (inspo) */}
+                  {/* Zdjęcia inspiracji (inspo) */}
                   <div className="bg-[#fdf7f9] border border-[#f2dce2] rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#5c434d]">
-                        Twoje inspo przed wizytą
+                        Twoje inspo przed wizytą ({booking.inspo_images?.length ?? 0}/
+                        {MAX_INSPO_IMAGES})
                       </span>
-                      {booking.inspo_image_url && (
-                        <button
-                          type="button"
-                          disabled={savingInspo}
-                          onClick={handleRemoveInspo}
-                          className="text-[11px] font-semibold text-rose-700 hover:underline"
-                        >
-                          Usuń
-                        </button>
-                      )}
                     </div>
 
-                    {booking.inspo_image_url && (
-                      <img
-                        src={booking.inspo_image_url}
-                        alt="Twoje inspo"
-                        className="w-full max-h-56 object-cover rounded-xl border border-[#ebd6de]"
-                      />
+                    {(booking.inspo_images?.length ?? 0) > 0 && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {booking.inspo_images.map((imgUrl, idx) => (
+                          <div
+                            key={`manage-inspo-${idx}`}
+                            className="relative aspect-square rounded-xl overflow-hidden border border-[#ebd6de]"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`Twoje inspo ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingInspo}
+                              aria-label="Usuń zdjęcie"
+                              onClick={() => handleRemoveInspoAt(idx)}
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
 
-                    <label className="w-full py-2 px-3 rounded-xl bg-white border border-[#e6c4d0] text-[#9b2f58] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#fff6f9]">
-                      <ImagePlus className="w-4 h-4" />
-                      {savingInspo
-                        ? 'Zapisuję zdjęcie...'
-                        : booking.inspo_image_url
-                          ? 'Zmień zdjęcie inspo'
-                          : 'Dodaj zdjęcie inspo (inspiracja)'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={savingInspo}
-                        onChange={handleInspoUpload}
-                        className="hidden"
-                      />
-                    </label>
+                    {(booking.inspo_images?.length ?? 0) < MAX_INSPO_IMAGES && (
+                      <label className="w-full py-2 px-3 rounded-xl bg-white border border-[#e6c4d0] text-[#9b2f58] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#fff6f9]">
+                        <ImagePlus className="w-4 h-4" />
+                        {savingInspo
+                          ? 'Zapisuję zdjęcia...'
+                          : (booking.inspo_images?.length ?? 0) > 0
+                            ? 'Dodaj kolejne zdjęcia inspo'
+                            : 'Dodaj zdjęcia inspo (do 4 zdjęć)'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          disabled={savingInspo}
+                          onChange={handleInspoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+
+                    <p className="text-[11px] text-[#8d747e]">
+                      Zdjęcia usuwają się automatycznie 3 dni po terminie wizyty.
+                    </p>
                   </div>
 
                   <a

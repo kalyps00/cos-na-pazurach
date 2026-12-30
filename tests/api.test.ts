@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/worker/index';
+import { createApp, runScheduledTasks } from '../src/worker/index';
 import type { Env } from '../src/worker/types';
-import { addDays, getDayOfWeek, getNowInWarsaw } from '../src/worker/domain/time';
+import { addDays, getDayOfWeek, getNowInWarsaw, warsawDateTimeToUtcDate } from '../src/worker/domain/time';
 import { createTestD1Database } from './d1-mock';
 
 function createTestEnv(): Env {
@@ -418,20 +418,38 @@ describe('Testy integracyjne API — Coś na pazurach', () => {
     ).json()) as { slots: Array<{ start_min: number }> };
     expect(slotsAAfter.slots.some((s) => s.start_min === slotA.start_min)).toBe(true);
 
-    // Klientka dorzuca zdjęcie inspo później przez /api/public/bookings/:token/inspo
+    // Klientka dorzuca kilka zdjęć inspo później przez /api/public/bookings/:token/inspo
     const inspoRes = await app.request(
       `http://localhost/api/public/bookings/${created.cancel_token}/inspo`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inspo_image_url: 'https://example.com/inspo-nails.jpg' }),
+        body: JSON.stringify({
+          inspo_images: [
+            'https://example.com/inspo-nails-1.jpg',
+            'https://example.com/inspo-nails-2.jpg',
+          ],
+        }),
       },
       env,
     );
     expect(inspoRes.status).toBe(200);
     const bookingWithInspo = (await (
       await app.request(`http://localhost/api/public/bookings/${created.cancel_token}`, {}, env)
-    ).json()) as { inspo_image_url: string };
-    expect(bookingWithInspo.inspo_image_url).toBe('https://example.com/inspo-nails.jpg');
+    ).json()) as { inspo_images: string[] };
+    expect(bookingWithInspo.inspo_images).toEqual([
+      'https://example.com/inspo-nails-1.jpg',
+      'https://example.com/inspo-nails-2.jpg',
+    ]);
+
+    // Cron po 3+ dniach od wizyty automatycznie kasuje zdjęcia inspo
+    const fourDaysAfter = warsawDateTimeToUtcDate(addDays(dateB, 4), 720);
+    const cronRes = await runScheduledTasks(env, fourDaysAfter);
+    expect(cronRes.inspoCleaned).toBe(1);
+
+    const bookingAfterCleanup = (await (
+      await app.request(`http://localhost/api/public/bookings/${created.cancel_token}`, {}, env)
+    ).json()) as { inspo_images: string[] };
+    expect(bookingAfterCleanup.inspo_images).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Phone,
   Plus,
+  RotateCcw,
   StickyNote,
   Trash2,
   UserX,
@@ -27,6 +28,7 @@ import type {
   ClientRow,
   ServiceItem,
 } from '../../../../shared/types';
+import { parseInspoImages } from '../../../../shared/inspo';
 import { adminApi, ApiError, type AdminDayResponse } from '../../lib/api';
 import {
   addDays,
@@ -127,6 +129,7 @@ export function DayScheduleTab({
   const [editPricePln, setEditPricePln] = useState(110);
   const [editClientNote, setEditClientNote] = useState('');
   const [editStylistNote, setEditStylistNote] = useState('');
+  const [editStatus, setEditStatus] = useState<'confirmed' | 'completed' | 'cancelled' | 'no_show'>('confirmed');
   const [inspoLightbox, setInspoLightbox] = useState<{ url: string; title: string } | null>(null);
 
   const loadDay = async (targetDate?: string) => {
@@ -342,6 +345,7 @@ export function DayScheduleTab({
     setEditPricePln(appt.total_price_pln);
     setEditClientNote(appt.client_note || '');
     setEditStylistNote(appt.stylist_note || '');
+    setEditStatus(appt.status);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -356,6 +360,7 @@ export function DayScheduleTab({
         total_duration_min: editDurationMin,
         buffer_min: editBufferMin,
         total_price_pln: editPricePln,
+        status: editStatus,
         client_note: editClientNote,
         stylist_note: editStylistNote,
       });
@@ -704,36 +709,43 @@ export function DayScheduleTab({
                   </div>
 
                   {/* Notatka klientki, inspo lub prywatna notatka o klientce */}
-                  {(a.client_note || a.stylist_note || a.client_notes || a.inspo_image_url) && (
+                  {(() => {
+                    const inspoList = parseInspoImages(a.inspo_image_url);
+                    if (!a.client_note && !a.stylist_note && !a.client_notes && inspoList.length === 0) {
+                      return null;
+                    }
+                    return (
                     <div className="space-y-1.5 text-xs">
-                      {a.inspo_image_url && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setInspoLightbox({
-                              url: a.inspo_image_url,
-                              title: `Inspo — ${a.client_name || 'Klientka'} (${formatMinutes(a.start_min)})`,
-                            })
-                          }
-                          className="w-full bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2 flex items-center gap-3 text-left hover:border-[#c94f7c] transition"
-                        >
-                          <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#ebd6de] shrink-0">
-                            <img
-                              src={a.inspo_image_url}
-                              alt="Inspo od klientki"
-                              className="w-full h-full object-cover"
-                            />
-                            <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center">
-                              <ZoomIn className="w-2.5 h-2.5" />
-                            </span>
+                      {inspoList.length > 0 && (
+                        <div className="bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2.5 space-y-2">
+                          <div className="font-bold text-[#9b2f58]">
+                            Inspo od klientki ({inspoList.length})
                           </div>
-                          <div>
-                            <div className="font-bold text-[#9b2f58]">Inspo od klientki</div>
-                            <div className="text-[11px] text-[#7a626b]">
-                              Kliknij, aby powiększyć i ocenić czas / cenę
-                            </div>
+                          <div className="flex flex-wrap gap-2">
+                            {inspoList.map((imgUrl, idx) => (
+                              <button
+                                key={`card-inspo-${a.id}-${idx}`}
+                                type="button"
+                                onClick={() =>
+                                  setInspoLightbox({
+                                    url: imgUrl,
+                                    title: `Inspo ${idx + 1}/${inspoList.length} — ${a.client_name || 'Klientka'} (${formatMinutes(a.start_min)})`,
+                                  })
+                                }
+                                className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#ebd6de] hover:border-[#c94f7c] transition"
+                              >
+                                <img
+                                  src={imgUrl}
+                                  alt={`Inspo ${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center">
+                                  <ZoomIn className="w-2.5 h-2.5" />
+                                </span>
+                              </button>
+                            ))}
                           </div>
-                        </button>
+                        </div>
                       )}
                       {a.client_notes && (
                         <div className="bg-amber-50 border border-amber-200/80 text-amber-900 rounded-xl px-3 py-2 flex items-start gap-1.5">
@@ -754,7 +766,8 @@ export function DayScheduleTab({
                         </div>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Szybki kontakt i generator wiadomości do skopiowania (0 zł) */}
                   <div className="space-y-2 pt-1 border-t border-[#f6eaee]">
@@ -912,6 +925,16 @@ export function DayScheduleTab({
 
                   {/* Akcje statusu */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {a.status !== 'confirmed' && (
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(a.id, 'confirmed')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 text-sky-700 text-xs font-semibold hover:bg-sky-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Cofnij do potwierdzonej
+                      </button>
+                    )}
                     {a.status !== 'completed' && (
                       <button
                         type="button"
@@ -1279,28 +1302,38 @@ export function DayScheduleTab({
               </button>
             </div>
 
-            {editingAppt.inspo_image_url && (
-              <button
-                type="button"
-                onClick={() =>
-                  setInspoLightbox({
-                    url: editingAppt.inspo_image_url,
-                    title: `Inspo — ${editingAppt.client_name || 'Klientka'}`,
-                  })
-                }
-                className="w-full flex items-center gap-3 bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2 text-left"
-              >
-                <img
-                  src={editingAppt.inspo_image_url}
-                  alt="Inspo"
-                  className="w-12 h-12 rounded-lg object-cover border border-[#ebd6de] shrink-0"
-                />
-                <div className="text-xs">
-                  <div className="font-bold text-[#9b2f58]">Zdjęcie inspo od klientki</div>
-                  <div className="text-[11px] text-[#7a626b]">Kliknij, aby powiększyć</div>
+            {(() => {
+              const editInspoList = parseInspoImages(editingAppt.inspo_image_url);
+              if (editInspoList.length === 0) return null;
+              return (
+                <div className="bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2.5 space-y-2">
+                  <div className="text-xs font-bold text-[#9b2f58]">
+                    Zdjęcia inspo od klientki ({editInspoList.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {editInspoList.map((imgUrl, idx) => (
+                      <button
+                        key={`edit-inspo-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          setInspoLightbox({
+                            url: imgUrl,
+                            title: `Inspo ${idx + 1}/${editInspoList.length} — ${editingAppt.client_name || 'Klientka'}`,
+                          })
+                        }
+                        className="w-14 h-14 rounded-lg overflow-hidden border border-[#ebd6de]"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Inspo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </button>
-            )}
+              );
+            })()}
 
             <div>
               <label className="block text-xs font-semibold text-[#5c434d] mb-1">
@@ -1411,6 +1444,26 @@ export function DayScheduleTab({
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+                Status wizyty
+              </label>
+              <select
+                value={editStatus}
+                onChange={(e) =>
+                  setEditStatus(
+                    e.target.value as 'confirmed' | 'completed' | 'cancelled' | 'no_show',
+                  )
+                }
+                className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm bg-white"
+              >
+                <option value="confirmed">Potwierdzona</option>
+                <option value="completed">Wykonana</option>
+                <option value="no_show">Nie przyszła (No-show)</option>
+                <option value="cancelled">Odwołana</option>
+              </select>
             </div>
 
             <div>

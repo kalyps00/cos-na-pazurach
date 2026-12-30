@@ -5,6 +5,7 @@ import type {
   DayAvailabilitySummary,
   ServiceItem,
 } from '../../shared/types';
+import { parseInspoImages, serializeInspoImages } from '../../shared/inspo';
 import type { Env } from '../types';
 import {
   buildBusyIntervalsForDay,
@@ -315,6 +316,14 @@ publicRoutes.post('/bookings', async (c) => {
     );
   }
 
+  const inspoImages =
+    body.inspo_images !== undefined
+      ? body.inspo_images
+      : body.inspo_image_url
+        ? [body.inspo_image_url]
+        : [];
+  const inspoSerialized = serializeInspoImages(inspoImages);
+
   const inserted = await c.env.DB.prepare(
     `INSERT INTO appointments (
        client_id, date, start_min, end_min, buffer_min,
@@ -337,7 +346,7 @@ publicRoutes.post('/bookings', async (c) => {
       totalDurationMin,
       totalPricePln,
       body.client_note,
-      body.inspo_image_url,
+      inspoSerialized,
       cancelToken,
     )
     .first<{ id: number }>();
@@ -412,7 +421,8 @@ publicRoutes.post('/bookings', async (c) => {
     client_phone: client.phone,
     client_email: body.client_email,
     client_note: body.client_note,
-    inspo_image_url: body.inspo_image_url,
+    inspo_image_url: inspoImages[0] ?? '',
+    inspo_images: inspoImages,
     cancel_token: cancelToken,
     can_cancel: canModify,
     can_reschedule: canModify,
@@ -458,7 +468,8 @@ publicRoutes.get('/bookings/:token', async (c) => {
     client_phone: appt.client_phone || '',
     client_email: appt.client_email || '',
     client_note: appt.client_note,
-    inspo_image_url: appt.inspo_image_url || '',
+    inspo_image_url: parseInspoImages(appt.inspo_image_url)[0] ?? '',
+    inspo_images: parseInspoImages(appt.inspo_image_url),
     cancel_token: appt.cancel_token,
     can_cancel: canModify,
     can_reschedule: canModify,
@@ -636,7 +647,8 @@ publicRoutes.post('/bookings/:token/reschedule', async (c) => {
     client_phone: appt.client_phone || '',
     client_email: appt.client_email || '',
     client_note: appt.client_note,
-    inspo_image_url: appt.inspo_image_url || '',
+    inspo_image_url: parseInspoImages(appt.inspo_image_url)[0] ?? '',
+    inspo_images: parseInspoImages(appt.inspo_image_url),
     cancel_token: appt.cancel_token,
     can_cancel: canModifyNew,
     can_reschedule: canModifyNew,
@@ -671,13 +683,25 @@ publicRoutes.post('/bookings/:token/inspo', async (c) => {
     return c.json({ error: 'Nie można zmienić inspo dla odwołanej lub zakończonej wizyty.' }, 400);
   }
 
+  const nextImages =
+    parsed.data.inspo_images !== undefined
+      ? parsed.data.inspo_images
+      : parsed.data.inspo_image_url
+        ? [parsed.data.inspo_image_url]
+        : [];
+  const serialized = serializeInspoImages(nextImages);
+
   await c.env.DB.prepare(
     `UPDATE appointments SET inspo_image_url = ?, updated_at = datetime('now') WHERE id = ?`,
   )
-    .bind(parsed.data.inspo_image_url, appt.id)
+    .bind(serialized, appt.id)
     .run();
 
-  return c.json({ ok: true, inspo_image_url: parsed.data.inspo_image_url });
+  return c.json({
+    ok: true,
+    inspo_image_url: nextImages[0] ?? '',
+    inspo_images: nextImages,
+  });
 });
 
 publicRoutes.post('/bookings/:token/cancel', async (c) => {

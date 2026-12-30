@@ -166,6 +166,7 @@ export interface BookingConfirmation {
   client_email: string;
   client_note: string;
   inspo_image_url: string;
+  inspo_images: string[];
   cancel_token: string;
   can_cancel: boolean;
   can_reschedule: boolean;

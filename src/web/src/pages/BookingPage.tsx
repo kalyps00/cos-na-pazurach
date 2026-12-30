@@ -35,6 +35,7 @@ import {
 } from '../lib/format';
 import { buildGoogleCalendarHref } from '../lib/reminders';
 import { compressImageFile } from '../lib/image';
+import { MAX_INSPO_IMAGES } from '../../../shared/inspo';
 
 const STORAGE_CLIENT_KEY = 'cnp_client_prefill_v1';
 const WEEKDAYS_HEADER = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
@@ -70,7 +71,7 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientNote, setClientNote] = useState('');
-  const [inspoImageUrl, setInspoImageUrl] = useState('');
+  const [inspoImages, setInspoImages] = useState<string[]>([]);
   const [compressingInspo, setCompressingInspo] = useState(false);
   const [rodoAccepted, setRodoAccepted] = useState(false);
   const [websiteHoneypot, setWebsiteHoneypot] = useState('');
@@ -257,7 +258,7 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
         client_phone: clientPhone,
         client_email: clientEmail,
         client_note: clientNote,
-        inspo_image_url: inspoImageUrl,
+        inspo_images: inspoImages,
         website: websiteHoneypot,
       });
 
@@ -307,7 +308,7 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
     setConfirmation(null);
     setSelectedSlot(null);
     setClientNote('');
-    setInspoImageUrl('');
+    setInspoImages([]);
     setSubmitError(null);
     setStep(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -969,71 +970,92 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-[#5c434d]">
-                  Zdjęcie inspiracji (inspo){' '}
-                  <span className="font-normal text-[#8d747e]">(opcjonalnie)</span>
-                </label>
-                <div className="flex items-center gap-3">
-                  {inspoImageUrl ? (
-                    <img
-                      src={inspoImageUrl}
-                      alt="Twoje inspo"
-                      className="w-16 h-16 rounded-xl object-cover border border-[#e6d0d8] shrink-0"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl border border-dashed border-[#dfc4ce] bg-[#fdf7f9] flex items-center justify-center text-[#b897a4] shrink-0">
-                      <ImagePlus className="w-5 h-5" />
-                    </div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[#5c434d]">
+                    Zdjęcia inspiracji (inspo){' '}
+                    <span className="font-normal text-[#8d747e]">
+                      (opcjonalnie, maks. {MAX_INSPO_IMAGES})
+                    </span>
+                  </label>
+                  {inspoImages.length > 0 && (
+                    <span className="text-[11px] font-semibold text-[#9b2f58]">
+                      {inspoImages.length}/{MAX_INSPO_IMAGES}
+                    </span>
                   )}
-                  <div className="flex-1 space-y-1">
-                    <div className="flex flex-wrap gap-1.5">
-                      <label className="px-3 py-1.5 rounded-xl bg-[#fdf0f4] text-[#9b2f58] text-xs font-bold cursor-pointer inline-flex items-center gap-1 hover:bg-[#f9e1ea]">
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        {compressingInspo
-                          ? 'Przetwarzam...'
-                          : inspoImageUrl
-                            ? 'Zmień zdjęcie'
-                            : 'Dodaj inspo z telefonu'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          disabled={compressingInspo}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setCompressingInspo(true);
-                            try {
-                              const compressed = await compressImageFile(file);
-                              setInspoImageUrl(compressed);
-                            } catch (err) {
-                              setSubmitError(
-                                err instanceof Error
-                                  ? err.message
-                                  : 'Nie udało się wczytać zdjęcia inspo.',
-                              );
-                            } finally {
-                              setCompressingInspo(false);
-                              e.target.value = '';
-                            }
-                          }}
-                          className="hidden"
+                </div>
+
+                {inspoImages.length > 0 && (
+                  <div className="grid grid-cols-4 gap-2">
+                    {inspoImages.map((imgUrl, idx) => (
+                      <div
+                        key={`inspo-${idx}`}
+                        className="relative aspect-square rounded-xl overflow-hidden border border-[#e6d0d8]"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Inspo ${idx + 1}`}
+                          className="w-full h-full object-cover"
                         />
-                      </label>
-                      {inspoImageUrl && (
                         <button
                           type="button"
-                          onClick={() => setInspoImageUrl('')}
-                          className="px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold"
+                          aria-label="Usuń zdjęcie"
+                          onClick={() =>
+                            setInspoImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/65 text-white flex items-center justify-center"
                         >
-                          Usuń
+                          <X className="w-3 h-3" />
                         </button>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#8d747e]">
-                      Możesz też dodać lub zmienić zdjęcie inspo później przez link do wizyty.
-                    </p>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                )}
+
+                {inspoImages.length < MAX_INSPO_IMAGES && (
+                  <label className="w-full py-2.5 px-3 rounded-xl bg-[#fdf0f4] border border-dashed border-[#e2b8c7] text-[#9b2f58] text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 hover:bg-[#f9e1ea]">
+                    <ImagePlus className="w-4 h-4" />
+                    {compressingInspo
+                      ? 'Przetwarzam zdjęcia...'
+                      : inspoImages.length > 0
+                        ? `Dodaj kolejne zdjęcia (${inspoImages.length}/${MAX_INSPO_IMAGES})`
+                        : 'Dodaj zdjęcia inspo z telefonu'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={compressingInspo}
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []);
+                        if (files.length === 0) return;
+                        const remaining = MAX_INSPO_IMAGES - inspoImages.length;
+                        const toProcess = files.slice(0, remaining);
+                        setCompressingInspo(true);
+                        try {
+                          const compressed: string[] = [];
+                          for (const f of toProcess) {
+                            compressed.push(await compressImageFile(f, 560, 0.75));
+                          }
+                          setInspoImages((prev) => [...prev, ...compressed].slice(0, MAX_INSPO_IMAGES));
+                        } catch (err) {
+                          setSubmitError(
+                            err instanceof Error
+                              ? err.message
+                              : 'Nie udało się wczytać zdjęcia inspo.',
+                          );
+                        } finally {
+                          setCompressingInspo(false);
+                          e.target.value = '';
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+
+                <p className="text-[11px] text-[#8d747e]">
+                  Możesz dodać lub zmienić zdjęcia inspo również później przez link do wizyty.
+                  Zdjęcia usuwają się automatycznie 3 dni po wizycie.
+                </p>
               </div>
 
               <div className="pt-2 border-t border-[#f5e7ec] space-y-2.5">
