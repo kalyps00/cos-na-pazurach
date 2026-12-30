@@ -417,5 +417,21 @@ describe('Testy integracyjne API — Coś na pazurach', () => {
       await app.request(`http://localhost/api/public/slots?date=${dateA}&duration_min=75`, {}, env)
     ).json()) as { slots: Array<{ start_min: number }> };
     expect(slotsAAfter.slots.some((s) => s.start_min === slotA.start_min)).toBe(true);
+
+    // Klientka dorzuca zdjęcie inspo później przez /api/public/bookings/:token/inspo
+    const inspoRes = await app.request(
+      `http://localhost/api/public/bookings/${created.cancel_token}/inspo`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inspo_image_url: 'https://example.com/inspo-nails.jpg' }),
+      },
+      env,
+    );
+    expect(inspoRes.status).toBe(200);
+    const bookingWithInspo = (await (
+      await app.request(`http://localhost/api/public/bookings/${created.cancel_token}`, {}, env)
+    ).json()) as { inspo_image_url: string };
+    expect(bookingWithInspo.inspo_image_url).toBe('https://example.com/inspo-nails.jpg');
   });
 });

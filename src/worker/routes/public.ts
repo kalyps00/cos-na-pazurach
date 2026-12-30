@@ -30,7 +30,11 @@ import {
   isValidDateStr,
   warsawDateTimeToUtcDate,
 } from '../domain/time';
-import { createPublicBookingSchema, reschedulePublicBookingSchema } from '../domain/validation';
+import {
+  createPublicBookingSchema,
+  reschedulePublicBookingSchema,
+  updateBookingInspoSchema,
+} from '../domain/validation';
 import { generateCancelToken } from '../services/auth';
 import {
   sendBookingCancelledEmail,
@@ -316,9 +320,9 @@ publicRoutes.post('/bookings', async (c) => {
        client_id, date, start_min, end_min, buffer_min,
        service_id, service_name_snapshot, addons_json,
        total_duration_min, total_price_pln, status,
-       client_note, source, cancel_token
+       client_note, inspo_image_url, source, cancel_token
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, 'online', ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, 'online', ?)
      RETURNING id`,
   )
     .bind(
@@ -333,6 +337,7 @@ publicRoutes.post('/bookings', async (c) => {
       totalDurationMin,
       totalPricePln,
       body.client_note,
+      body.inspo_image_url,
       cancelToken,
     )
     .first<{ id: number }>();
@@ -407,6 +412,7 @@ publicRoutes.post('/bookings', async (c) => {
     client_phone: client.phone,
     client_email: body.client_email,
     client_note: body.client_note,
+    inspo_image_url: body.inspo_image_url,
     cancel_token: cancelToken,
     can_cancel: canModify,
     can_reschedule: canModify,
@@ -452,6 +458,7 @@ publicRoutes.get('/bookings/:token', async (c) => {
     client_phone: appt.client_phone || '',
     client_email: appt.client_email || '',
     client_note: appt.client_note,
+    inspo_image_url: appt.inspo_image_url || '',
     cancel_token: appt.cancel_token,
     can_cancel: canModify,
     can_reschedule: canModify,
@@ -629,6 +636,7 @@ publicRoutes.post('/bookings/:token/reschedule', async (c) => {
     client_phone: appt.client_phone || '',
     client_email: appt.client_email || '',
     client_note: appt.client_note,
+    inspo_image_url: appt.inspo_image_url || '',
     cancel_token: appt.cancel_token,
     can_cancel: canModifyNew,
     can_reschedule: canModifyNew,
@@ -640,6 +648,36 @@ publicRoutes.post('/bookings/:token/reschedule', async (c) => {
   };
 
   return c.json(updated, 200);
+});
+
+publicRoutes.post('/bookings/:token/inspo', async (c) => {
+  const token = c.req.param('token');
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Nieprawidłowy format JSON' }, 400);
+  }
+  const parsed = updateBookingInspoSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message || 'Nieprawidłowe zdjęcie' }, 400);
+  }
+
+  const appt = await getAppointmentByToken(c.env.DB, token);
+  if (!appt) {
+    return c.json({ error: 'Nie znaleziono wizyty' }, 404);
+  }
+  if (appt.status !== 'confirmed') {
+    return c.json({ error: 'Nie można zmienić inspo dla odwołanej lub zakończonej wizyty.' }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE appointments SET inspo_image_url = ?, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(parsed.data.inspo_image_url, appt.id)
+    .run();
+
+  return c.json({ ok: true, inspo_image_url: parsed.data.inspo_image_url });
 });
 
 publicRoutes.post('/bookings/:token/cancel', async (c) => {

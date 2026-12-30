@@ -84,6 +84,7 @@ export interface AppointmentRow {
   status: AppointmentStatus;
   client_note: string;
   stylist_note: string;
+  inspo_image_url: string;
   source: AppointmentSource;
   cancel_token: string;
   reminder_email_sent_at: string | null;
@@ -164,6 +165,7 @@ export interface BookingConfirmation {
   client_phone: string;
   client_email: string;
   client_note: string;
+  inspo_image_url: string;
   cancel_token: string;
   can_cancel: boolean;
   can_reschedule: boolean;

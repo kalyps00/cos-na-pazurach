@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  ImagePlus,
   Images,
   Instagram,
   MapPin,
@@ -33,6 +34,7 @@ import {
   getMonthTitle,
 } from '../lib/format';
 import { buildGoogleCalendarHref } from '../lib/reminders';
+import { compressImageFile } from '../lib/image';
 
 const STORAGE_CLIENT_KEY = 'cnp_client_prefill_v1';
 const WEEKDAYS_HEADER = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
@@ -68,6 +70,8 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientNote, setClientNote] = useState('');
+  const [inspoImageUrl, setInspoImageUrl] = useState('');
+  const [compressingInspo, setCompressingInspo] = useState(false);
   const [rodoAccepted, setRodoAccepted] = useState(false);
   const [websiteHoneypot, setWebsiteHoneypot] = useState('');
 
@@ -253,6 +257,7 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
         client_phone: clientPhone,
         client_email: clientEmail,
         client_note: clientNote,
+        inspo_image_url: inspoImageUrl,
         website: websiteHoneypot,
       });
 
@@ -302,6 +307,7 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
     setConfirmation(null);
     setSelectedSlot(null);
     setClientNote('');
+    setInspoImageUrl('');
     setSubmitError(null);
     setStep(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -960,6 +966,74 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                   placeholder="np. krótki migdał, mleczny róż, złamany jeden paznokieć"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#e6d0d8] bg-[#fffdfd] text-sm focus:outline-none focus:border-[#c94f7c] focus:ring-2 focus:ring-[#c94f7c]/15"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-[#5c434d]">
+                  Zdjęcie inspiracji (inspo){' '}
+                  <span className="font-normal text-[#8d747e]">(opcjonalnie)</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  {inspoImageUrl ? (
+                    <img
+                      src={inspoImageUrl}
+                      alt="Twoje inspo"
+                      className="w-16 h-16 rounded-xl object-cover border border-[#e6d0d8] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl border border-dashed border-[#dfc4ce] bg-[#fdf7f9] flex items-center justify-center text-[#b897a4] shrink-0">
+                      <ImagePlus className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="flex-1 space-y-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      <label className="px-3 py-1.5 rounded-xl bg-[#fdf0f4] text-[#9b2f58] text-xs font-bold cursor-pointer inline-flex items-center gap-1 hover:bg-[#f9e1ea]">
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        {compressingInspo
+                          ? 'Przetwarzam...'
+                          : inspoImageUrl
+                            ? 'Zmień zdjęcie'
+                            : 'Dodaj inspo z telefonu'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={compressingInspo}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setCompressingInspo(true);
+                            try {
+                              const compressed = await compressImageFile(file);
+                              setInspoImageUrl(compressed);
+                            } catch (err) {
+                              setSubmitError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Nie udało się wczytać zdjęcia inspo.',
+                              );
+                            } finally {
+                              setCompressingInspo(false);
+                              e.target.value = '';
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      {inspoImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setInspoImageUrl('')}
+                          className="px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold"
+                        >
+                          Usuń
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#8d747e]">
+                      Możesz też dodać lub zmienić zdjęcie inspo później przez link do wizyty.
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <div className="pt-2 border-t border-[#f5e7ec] space-y-2.5">

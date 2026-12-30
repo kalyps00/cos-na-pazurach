@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  ImagePlus,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -22,6 +23,7 @@ import {
   formatPolishDate,
   getMonthTitle,
 } from '../lib/format';
+import { compressImageFile } from '../lib/image';
 
 const WEEKDAYS_HEADER = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
 
@@ -52,6 +54,7 @@ export function ManageBookingPage({
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<SlotOption | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
+  const [savingInspo, setSavingInspo] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -209,6 +212,40 @@ export function ManageBookingPage({
     }
   };
 
+  const handleInspoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !booking) return;
+    setSavingInspo(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const compressed = await compressImageFile(file);
+      const res = await publicApi.updateBookingInspo(token, compressed);
+      setBooking({ ...booking, inspo_image_url: res.inspo_image_url });
+      setSuccessMsg('Zdjęcie inspo zostało zapisane przy Twojej wizycie!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nie udało się zapisać zdjęcia inspo.');
+    } finally {
+      setSavingInspo(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveInspo = async () => {
+    if (!booking) return;
+    setSavingInspo(true);
+    setError(null);
+    try {
+      await publicApi.updateBookingInspo(token, '');
+      setBooking({ ...booking, inspo_image_url: '' });
+      setSuccessMsg('Usunięto zdjęcie inspo.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nie udało się usunąć zdjęcia.');
+    } finally {
+      setSavingInspo(false);
+    }
+  };
+
   return (
     <div className="min-h-screen px-4 py-8">
       <div className="max-w-md mx-auto space-y-4">
@@ -305,6 +342,49 @@ export function ManageBookingPage({
 
               {booking.status === 'confirmed' && (
                 <div className="space-y-2.5">
+                  {/* Zdjęcie inspiracji (inspo) */}
+                  <div className="bg-[#fdf7f9] border border-[#f2dce2] rounded-xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#5c434d]">
+                        Twoje inspo przed wizytą
+                      </span>
+                      {booking.inspo_image_url && (
+                        <button
+                          type="button"
+                          disabled={savingInspo}
+                          onClick={handleRemoveInspo}
+                          className="text-[11px] font-semibold text-rose-700 hover:underline"
+                        >
+                          Usuń
+                        </button>
+                      )}
+                    </div>
+
+                    {booking.inspo_image_url && (
+                      <img
+                        src={booking.inspo_image_url}
+                        alt="Twoje inspo"
+                        className="w-full max-h-56 object-cover rounded-xl border border-[#ebd6de]"
+                      />
+                    )}
+
+                    <label className="w-full py-2 px-3 rounded-xl bg-white border border-[#e6c4d0] text-[#9b2f58] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#fff6f9]">
+                      <ImagePlus className="w-4 h-4" />
+                      {savingInspo
+                        ? 'Zapisuję zdjęcie...'
+                        : booking.inspo_image_url
+                          ? 'Zmień zdjęcie inspo'
+                          : 'Dodaj zdjęcie inspo (inspiracja)'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={savingInspo}
+                        onChange={handleInspoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
                   <a
                     href={`/api/public/bookings/${booking.cancel_token}/calendar.ics`}
                     className="w-full py-2.5 px-4 rounded-xl bg-[#fdf0f4] text-[#9b2f58] font-semibold text-sm flex items-center justify-center gap-2"

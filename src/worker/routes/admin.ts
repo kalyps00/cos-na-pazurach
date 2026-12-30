@@ -266,15 +266,19 @@ adminRoutes.patch('/appointments/:id', async (c) => {
   const nextDate = body.date ?? existing.date;
   const nextStart = body.start_min ?? existing.start_min;
   const nextDuration = body.total_duration_min ?? existing.total_duration_min;
+  const nextBuffer = body.buffer_min ?? existing.buffer_min;
   const nextEnd = nextStart + nextDuration;
   const nextPrice = body.total_price_pln ?? existing.total_price_pln;
+  const nextServiceName = body.service_name_snapshot ?? existing.service_name_snapshot;
   const nextStatus = body.status ?? existing.status;
+  const nextClientNote = body.client_note ?? existing.client_note;
   const nextStylistNote = body.stylist_note ?? existing.stylist_note;
 
   await c.env.DB.prepare(
     `UPDATE appointments
-     SET date = ?, start_min = ?, end_min = ?, total_duration_min = ?,
-         total_price_pln = ?, status = ?, stylist_note = ?,
+     SET date = ?, start_min = ?, end_min = ?, buffer_min = ?, total_duration_min = ?,
+         total_price_pln = ?, service_name_snapshot = ?, status = ?,
+         client_note = ?, stylist_note = ?,
          manual_reminder_sent_at = CASE WHEN ? = 1 THEN datetime('now') ELSE manual_reminder_sent_at END,
          updated_at = datetime('now')
      WHERE id = ?`,
@@ -283,9 +287,12 @@ adminRoutes.patch('/appointments/:id', async (c) => {
       nextDate,
       nextStart,
       nextEnd,
+      nextBuffer,
       nextDuration,
       nextPrice,
+      nextServiceName,
       nextStatus,
+      nextClientNote,
       nextStylistNote,
       body.mark_manual_reminder_sent ? 1 : 0,
       id,

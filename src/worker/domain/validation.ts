@@ -20,28 +20,6 @@ export const optionalEmailSchema = z
   )
   .default('');
 
-export const createPublicBookingSchema = z.object({
-  service_id: z.number().int().positive(),
-  addon_ids: z.array(z.number().int().positive()).max(10).default([]),
-  date: dateSchema,
-  start_min: z.number().int().min(0).max(1425),
-  client_name: z.string().trim().min(2, 'Podaj swoje imię').max(80),
-  client_phone: phoneSchema,
-  client_email: optionalEmailSchema.optional().default(''),
-  client_note: z.string().trim().max(400).optional().default(''),
-  /** Pole pułapka na boty — musi być puste */
-  website: z.string().max(0).optional().default(''),
-});
-
-export const reschedulePublicBookingSchema = z.object({
-  date: dateSchema,
-  start_min: z.number().int().min(0).max(1425),
-});
-
-export const adminLoginSchema = z.object({
-  password: z.string().min(1, 'Podaj hasło'),
-});
-
 export const optionalImageUrlSchema = z
   .string()
   .trim()
@@ -55,6 +33,33 @@ export const optionalImageUrlSchema = z
     'Podaj poprawny link (https://...) lub wgraj zdjęcie (JPG/PNG/WebP)',
   )
   .default('');
+
+export const createPublicBookingSchema = z.object({
+  service_id: z.number().int().positive(),
+  addon_ids: z.array(z.number().int().positive()).max(10).default([]),
+  date: dateSchema,
+  start_min: z.number().int().min(0).max(1425),
+  client_name: z.string().trim().min(2, 'Podaj swoje imię').max(80),
+  client_phone: phoneSchema,
+  client_email: optionalEmailSchema.optional().default(''),
+  client_note: z.string().trim().max(400).optional().default(''),
+  inspo_image_url: optionalImageUrlSchema.optional().default(''),
+  /** Pole pułapka na boty — musi być puste */
+  website: z.string().max(0).optional().default(''),
+});
+
+export const updateBookingInspoSchema = z.object({
+  inspo_image_url: optionalImageUrlSchema,
+});
+
+export const reschedulePublicBookingSchema = z.object({
+  date: dateSchema,
+  start_min: z.number().int().min(0).max(1425),
+});
+
+export const adminLoginSchema = z.object({
+  password: z.string().min(1, 'Podaj hasło'),
+});
 
 export const serviceUpsertSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -140,8 +145,11 @@ export const adminUpdateAppointmentSchema = z.object({
   date: dateSchema.optional(),
   start_min: z.number().int().min(0).max(1425).optional(),
   total_duration_min: z.number().int().min(15).max(480).optional(),
+  buffer_min: z.number().int().min(0).max(120).optional(),
   total_price_pln: z.number().int().min(0).max(10000).optional(),
+  service_name_snapshot: z.string().trim().min(2).max(120).optional(),
   status: z.enum(['confirmed', 'completed', 'cancelled', 'no_show']).optional(),
+  client_note: z.string().trim().max(400).optional(),
   stylist_note: z.string().trim().max(400).optional(),
   mark_manual_reminder_sent: z.boolean().optional(),
 });

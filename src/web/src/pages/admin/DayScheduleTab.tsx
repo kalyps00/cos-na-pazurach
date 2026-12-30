@@ -18,6 +18,7 @@ import {
   Trash2,
   UserX,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import type {
   AddonItem,
@@ -118,11 +119,15 @@ export function DayScheduleTab({
   const [saving, setSaving] = useState(false);
 
   // Edycja wizyty
+  const [editServiceName, setEditServiceName] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editStartMin, setEditStartMin] = useState(540);
   const [editDurationMin, setEditDurationMin] = useState(75);
+  const [editBufferMin, setEditBufferMin] = useState(15);
   const [editPricePln, setEditPricePln] = useState(110);
+  const [editClientNote, setEditClientNote] = useState('');
   const [editStylistNote, setEditStylistNote] = useState('');
+  const [inspoLightbox, setInspoLightbox] = useState<{ url: string; title: string } | null>(null);
 
   const loadDay = async (targetDate?: string) => {
     setLoading(true);
@@ -329,10 +334,13 @@ export function DayScheduleTab({
 
   const openEditModal = (appt: AppointmentRow) => {
     setEditingAppt(appt);
+    setEditServiceName(appt.service_name_snapshot);
     setEditDate(appt.date);
     setEditStartMin(appt.start_min);
     setEditDurationMin(appt.total_duration_min);
+    setEditBufferMin(appt.buffer_min);
     setEditPricePln(appt.total_price_pln);
+    setEditClientNote(appt.client_note || '');
     setEditStylistNote(appt.stylist_note || '');
   };
 
@@ -342,10 +350,13 @@ export function DayScheduleTab({
     setSaving(true);
     try {
       await adminApi.updateAppointment(editingAppt.id, {
+        service_name_snapshot: editServiceName.trim() || editingAppt.service_name_snapshot,
         date: editDate,
         start_min: editStartMin,
         total_duration_min: editDurationMin,
+        buffer_min: editBufferMin,
         total_price_pln: editPricePln,
+        client_note: editClientNote,
         stylist_note: editStylistNote,
       });
       setEditingAppt(null);
@@ -692,9 +703,38 @@ export function DayScheduleTab({
                     </div>
                   </div>
 
-                  {/* Notatka klientki lub prywatna notatka o klientce */}
-                  {(a.client_note || a.stylist_note || a.client_notes) && (
+                  {/* Notatka klientki, inspo lub prywatna notatka o klientce */}
+                  {(a.client_note || a.stylist_note || a.client_notes || a.inspo_image_url) && (
                     <div className="space-y-1.5 text-xs">
+                      {a.inspo_image_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspoLightbox({
+                              url: a.inspo_image_url,
+                              title: `Inspo — ${a.client_name || 'Klientka'} (${formatMinutes(a.start_min)})`,
+                            })
+                          }
+                          className="w-full bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2 flex items-center gap-3 text-left hover:border-[#c94f7c] transition"
+                        >
+                          <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#ebd6de] shrink-0">
+                            <img
+                              src={a.inspo_image_url}
+                              alt="Inspo od klientki"
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center">
+                              <ZoomIn className="w-2.5 h-2.5" />
+                            </span>
+                          </div>
+                          <div>
+                            <div className="font-bold text-[#9b2f58]">Inspo od klientki</div>
+                            <div className="text-[11px] text-[#7a626b]">
+                              Kliknij, aby powiększyć i ocenić czas / cenę
+                            </div>
+                          </div>
+                        </button>
+                      )}
                       {a.client_notes && (
                         <div className="bg-amber-50 border border-amber-200/80 text-amber-900 rounded-xl px-3 py-2 flex items-start gap-1.5">
                           <StickyNote className="w-3.5 h-3.5 mt-0.5 shrink-0" />
@@ -1224,7 +1264,7 @@ export function DayScheduleTab({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSaveEdit}
-            className="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5"
+            className="bg-white w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#2b1f24]">
@@ -1237,6 +1277,42 @@ export function DayScheduleTab({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {editingAppt.inspo_image_url && (
+              <button
+                type="button"
+                onClick={() =>
+                  setInspoLightbox({
+                    url: editingAppt.inspo_image_url,
+                    title: `Inspo — ${editingAppt.client_name || 'Klientka'}`,
+                  })
+                }
+                className="w-full flex items-center gap-3 bg-[#fdf7f9] border border-[#f0d8e0] rounded-xl p-2 text-left"
+              >
+                <img
+                  src={editingAppt.inspo_image_url}
+                  alt="Inspo"
+                  className="w-12 h-12 rounded-lg object-cover border border-[#ebd6de] shrink-0"
+                />
+                <div className="text-xs">
+                  <div className="font-bold text-[#9b2f58]">Zdjęcie inspo od klientki</div>
+                  <div className="text-[11px] text-[#7a626b]">Kliknij, aby powiększyć</div>
+                </div>
+              </button>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+                Usługa / opis zabiegu
+              </label>
+              <input
+                type="text"
+                required
+                value={editServiceName}
+                onChange={(e) => setEditServiceName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -1265,29 +1341,88 @@ export function DayScheduleTab({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#5c434d] mb-1">Czas (min)</label>
-                <input
-                  type="number"
-                  min={15}
-                  max={480}
-                  step={5}
-                  value={editDurationMin}
-                  onChange={(e) => setEditDurationMin(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
-                />
+            {/* Czas trwania + szybkie przyciski przedłużenia / skrócenia */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+                    Czas wizyty (min)
+                  </label>
+                  <input
+                    type="number"
+                    min={15}
+                    max={480}
+                    step={5}
+                    value={editDurationMin}
+                    onChange={(e) => setEditDurationMin(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+                    Bufor po wizycie (min)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    step={5}
+                    value={editBufferMin}
+                    onChange={(e) => setEditBufferMin(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#5c434d] mb-1">Cena (zł)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={editPricePln}
-                  onChange={(e) => setEditPricePln(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
-                />
+              <div className="flex flex-wrap gap-1.5">
+                {[-30, -15, 15, 30, 45].map((delta) => (
+                  <button
+                    key={delta}
+                    type="button"
+                    onClick={() =>
+                      setEditDurationMin((prev) => Math.max(15, Math.min(480, prev + delta)))
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#fdf0f4] text-[#9b2f58] text-[11px] font-bold hover:bg-[#f9e1ea]"
+                  >
+                    {delta > 0 ? `+${delta}m` : `${delta}m`}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            {/* Cena + szybkie przyciski korekty */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#5c434d]">Cena (zł)</label>
+              <input
+                type="number"
+                min={0}
+                value={editPricePln}
+                onChange={(e) => setEditPricePln(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {[-20, -10, 10, 20, 30, 50].map((delta) => (
+                  <button
+                    key={delta}
+                    type="button"
+                    onClick={() => setEditPricePln((prev) => Math.max(0, prev + delta))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200"
+                  >
+                    {delta > 0 ? `+${delta} zł` : `${delta} zł`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+                Uwaga od klientki
+              </label>
+              <textarea
+                rows={2}
+                value={editClientNote}
+                onChange={(e) => setEditClientNote(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
+              />
             </div>
 
             <div>
@@ -1310,6 +1445,31 @@ export function DayScheduleTab({
               {saving ? 'Zapisuję...' : 'Zapisz zmiany'}
             </button>
           </form>
+        </div>
+      )}
+
+      {inspoLightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setInspoLightbox(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => setInspoLightbox(null)}
+            aria-label="Zamknij podgląd"
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={inspoLightbox.url}
+            alt={inspoLightbox.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+          <div className="text-sm font-bold text-white text-center">{inspoLightbox.title}</div>
         </div>
       )}
     </div>
