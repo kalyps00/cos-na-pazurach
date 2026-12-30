@@ -245,3 +245,49 @@ export async function sendBookingCancelledEmail(
     text: `Hej ${data.clientName}, Twoja wizyta (${dateLabel}, ${timeLabel} — ${data.serviceName}) w ${data.studioName} została odwołana. Nowy termin: ${bookingUrl}`,
   });
 }
+
+export async function sendBookingRescheduledEmail(
+  env: Env,
+  data: BookingEmailData & { oldDate: string; oldStartMin: number },
+): Promise<EmailSendResult> {
+  const oldDateLabel = formatPolishDate(data.oldDate);
+  const oldTimeLabel = formatMinutes(data.oldStartMin);
+  const newDateLabel = formatPolishDate(data.date);
+  const newTimeLabel = `${formatMinutes(data.startMin)} – ${formatMinutes(data.endMin)}`;
+
+  const bodyHtml = `
+    <p style="margin-top:0;">Hej <strong>${escapeHtml(data.clientName)}</strong>! Termin Twojej wizyty został przełożony 💅</p>
+    <p style="font-size:13px;color:#7a626b;margin:0 0 12px;">
+      Poprzedni termin: <span style="text-decoration:line-through;">${escapeHtml(oldDateLabel)}, godz. ${oldTimeLabel}</span>
+    </p>
+    <div style="background:#fdf7f8;border:1px solid #f3dce3;border-radius:12px;padding:16px;margin:14px 0;">
+      <p style="margin:0 0 8px;"><strong>📅 Nowy termin:</strong> ${escapeHtml(newDateLabel)}, godz. <strong>${newTimeLabel}</strong></p>
+      <p style="margin:0 0 8px;"><strong>✨ Usługa:</strong> ${escapeHtml(data.serviceName)}</p>
+      <p style="margin:0;"><strong>💳 Koszt:</strong> ${data.totalPricePln} zł (${data.totalDurationMin} min)</p>
+      ${data.studioAddress ? `<p style="margin:8px 0 0;"><strong>📍 Adres:</strong> ${escapeHtml(data.studioAddress)}</p>` : ''}
+    </div>
+    <p style="margin:18px 0 0;">
+      <a href="${escapeHtml(data.icsUrl)}" style="display:inline-block;background:#c94f7c;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:600;margin-right:8px;">Zaktualizuj kalendarz (.ics)</a>
+      <a href="${escapeHtml(data.manageUrl)}" style="display:inline-block;background:#f7e8ed;color:#7a2847;text-decoration:none;padding:11px 16px;border-radius:10px;font-weight:600;">Szczegóły wizyty</a>
+    </p>
+  `;
+
+  const text = [
+    `Hej ${data.clientName}! Termin Twojej wizyty w ${data.studioName} został przełożony.`,
+    `Poprzedni termin: ${oldDateLabel}, ${oldTimeLabel}`,
+    `Nowy termin: ${newDateLabel}, ${newTimeLabel}`,
+    `Usługa: ${data.serviceName} (${data.totalPricePln} zł)`,
+    data.studioAddress ? `Adres: ${data.studioAddress}` : '',
+    `Kalendarz (.ics): ${data.icsUrl}`,
+    `Szczegóły wizyty: ${data.manageUrl}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return sendEmail(env, {
+    to: data.clientEmail,
+    subject: `Nowy termin wizyty: ${newDateLabel}, ${formatMinutes(data.startMin)} — ${data.studioName}`,
+    html: buildEmailLayout(data.studioName, 'Termin wizyty zmieniony 💅', bodyHtml),
+    text,
+  });
+}

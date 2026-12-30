@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Coffee,
+  Copy,
   Edit3,
   MessageCircle,
   MessageSquare,
@@ -35,7 +36,6 @@ import {
 } from '../../lib/format';
 import {
   buildReminderMessage,
-  buildSmsHref,
   buildWhatsAppHref,
 } from '../../lib/reminders';
 
@@ -57,6 +57,24 @@ function buildTimeOptions(start = 420, end = 1320, step = 15): Array<{ min: numb
 }
 
 const TIME_OPTIONS = buildTimeOptions(420, 1320, 15);
+
+type MessagePresetKey = 'reminder' | 'confirm' | 'reschedule_ask';
+
+const MESSAGE_PRESETS: Array<{ key: MessagePresetKey; label: string; template?: string }> = [
+  { key: 'reminder', label: 'Przypomnienie' },
+  {
+    key: 'confirm',
+    label: 'Potwierdzenie',
+    template:
+      'Hej {imie}! Potwierdzam Twoją wizytę w Coś na pazurach: {data} o godz. {godzina} ({usluga}). W razie zmiany planów daj proszę znać minimum 24h wcześniej. Do zobaczenia! 💅',
+  },
+  {
+    key: 'reschedule_ask',
+    label: 'Pytanie o potwierdzenie',
+    template:
+      'Hej {imie}! Przypominam o naszej wizycie {data} o godz. {godzina} ({usluga}) — daj proszę znać krótkim "ok", czy wszystko aktualne 💅',
+  },
+];
 
 export function DayScheduleTab({
   initialDate,
@@ -81,6 +99,9 @@ export function DayScheduleTab({
   const [blockEndMin, setBlockEndMin] = useState(810);
   const [blockReason, setBlockReason] = useState('Przerwa obiadowa');
   const [editingAppt, setEditingAppt] = useState<AppointmentRow | null>(null);
+  const [openGeneratorId, setOpenGeneratorId] = useState<number | null>(null);
+  const [generatorPreset, setGeneratorPreset] = useState<MessagePresetKey>('reminder');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Formularz ręcznej wizyty
   const [formServiceId, setFormServiceId] = useState<number | ''>('');
@@ -284,6 +305,26 @@ export function DayScheduleTab({
       .updateAppointment(appt.id, { mark_manual_reminder_sent: true })
       .then(() => loadDay(date))
       .catch(() => {});
+  };
+
+  const copyToClipboard = async (text: string, key: string, markAppt?: AppointmentRow) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2200);
+    if (markAppt) {
+      handleReminderClick(markAppt);
+    }
   };
 
   const openEditModal = (appt: AppointmentRow) => {
@@ -675,44 +716,158 @@ export function DayScheduleTab({
                     </div>
                   )}
 
-                  {/* Szybki kontakt i 1-klik przypomnienia (0 zł) */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#f6eaee]">
+                  {/* Szybki kontakt i generator wiadomości do skopiowania (0 zł) */}
+                  <div className="space-y-2 pt-1 border-t border-[#f6eaee]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(reminderMsg, `msg-${a.id}`, a)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fdf0f4] text-[#9b2f58] text-xs font-semibold hover:bg-[#f9e1ea]"
+                      >
+                        {copiedKey === `msg-${a.id}` ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            Skopiowano!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            Kopiuj wiadomość
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenGeneratorId((prev) => (prev === a.id ? null : a.id));
+                          setGeneratorPreset('reminder');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        {openGeneratorId === a.id ? 'Ukryj generator' : 'Generator'}
+                      </button>
+
+                      {a.client_phone && (
+                        <>
+                          <a
+                            href={buildWhatsAppHref(a.client_phone, reminderMsg)}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => handleReminderClick(a)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            WhatsApp
+                          </a>
+                          <a
+                            href={`tel:${a.client_phone}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            Zadzwoń
+                          </a>
+                        </>
+                      )}
+
+                      {a.manual_reminder_sent_at && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 ml-1">
+                          <Check className="w-3.5 h-3.5" />
+                          Przypomniano
+                        </span>
+                      )}
+                    </div>
+
                     {a.client_phone && (
-                      <>
-                        <a
-                          href={buildSmsHref(a.client_phone, reminderMsg)}
-                          onClick={() => handleReminderClick(a)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100"
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#7a626b] bg-[#fdf7f9] border border-[#f3dce3] rounded-xl px-3 py-1.5">
+                        <span>
+                          Wyślij na numer:{' '}
+                          <strong className="text-[#2b1f24] select-all">{a.client_phone}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(a.client_phone || '', `phone-${a.id}`)}
+                          className="inline-flex items-center gap-1 text-[#9b2f58] font-semibold hover:underline shrink-0"
                         >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          SMS
-                        </a>
-                        <a
-                          href={buildWhatsAppHref(a.client_phone, reminderMsg)}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={() => handleReminderClick(a)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
-                        </a>
-                        <a
-                          href={`tel:${a.client_phone}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                          Zadzwoń
-                        </a>
-                      </>
+                          {copiedKey === `phone-${a.id}` ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              Skopiowano
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              Kopiuj nr
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
 
-                    {a.manual_reminder_sent_at && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 ml-1">
-                        <Check className="w-3.5 h-3.5" />
-                        Przypomniano
-                      </span>
-                    )}
+                    {openGeneratorId === a.id && (() => {
+                      const activePreset =
+                        MESSAGE_PRESETS.find((p) => p.key === generatorPreset) ??
+                        MESSAGE_PRESETS[0];
+                      const activeTemplate = activePreset.template ?? data.sms_template;
+                      const generatedText = buildReminderMessage(activeTemplate, {
+                        clientName: a.client_name || 'Klientka',
+                        date: a.date,
+                        startMin: a.start_min,
+                        serviceName: a.service_name_snapshot,
+                      });
+                      return (
+                        <div className="bg-[#fdf7f9] border border-[#edd4dd] rounded-xl p-3 space-y-2.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {MESSAGE_PRESETS.map((preset) => (
+                              <button
+                                key={preset.key}
+                                type="button"
+                                onClick={() => setGeneratorPreset(preset.key)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                                  generatorPreset === preset.key
+                                    ? 'bg-[#c94f7c] text-white'
+                                    : 'bg-white border border-[#e6d0d8] text-[#5c434d]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                          <textarea
+                            readOnly
+                            rows={3}
+                            value={generatedText}
+                            onFocus={(e) => e.currentTarget.select()}
+                            className="w-full rounded-lg border border-[#e6d0d8] bg-white p-2 text-xs text-[#2b1f24] leading-relaxed"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#7a626b]">
+                              Odbiorca: <strong>{a.client_phone || 'brak numeru'}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyToClipboard(generatedText, `gen-${a.id}-${generatorPreset}`, a)
+                              }
+                              className="px-3 py-1.5 rounded-lg bg-[#c94f7c] text-white text-xs font-bold inline-flex items-center gap-1"
+                            >
+                              {copiedKey === `gen-${a.id}-${generatorPreset}` ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  Skopiowano do schowka!
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  Kopiuj treść
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Akcje statusu */}

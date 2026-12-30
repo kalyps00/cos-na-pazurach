@@ -57,7 +57,7 @@ export const publicApi = {
       today: string;
     }>('/api/public/bootstrap'),
 
-  availability: (durationMin: number, from: string, days = 46) =>
+  availability: (durationMin: number, from: string, days = 46, excludeToken?: string) =>
     request<{
       from: string;
       to: string;
@@ -66,17 +66,21 @@ export const publicApi = {
     }>(
       `/api/public/availability?duration_min=${durationMin}&from=${encodeURIComponent(
         from,
-      )}&days=${days}`,
+      )}&days=${days}${excludeToken ? `&exclude_token=${encodeURIComponent(excludeToken)}` : ''}`,
     ),
 
-  slots: (date: string, durationMin: number) =>
+  slots: (date: string, durationMin: number, excludeToken?: string) =>
     request<{
       date: string;
       is_working: boolean;
       note?: string;
       slot_mode: string;
       slots: SlotOption[];
-    }>(`/api/public/slots?date=${encodeURIComponent(date)}&duration_min=${durationMin}`),
+    }>(
+      `/api/public/slots?date=${encodeURIComponent(date)}&duration_min=${durationMin}${
+        excludeToken ? `&exclude_token=${encodeURIComponent(excludeToken)}` : ''
+      }`,
+    ),
 
   createBooking: (payload: {
     service_id: number;
@@ -102,7 +106,33 @@ export const publicApi = {
       `/api/public/bookings/${encodeURIComponent(token)}/cancel`,
       { method: 'POST' },
     ),
+
+  rescheduleBooking: (token: string, payload: { date: string; start_min: number }) =>
+    request<BookingConfirmation>(
+      `/api/public/bookings/${encodeURIComponent(token)}/reschedule`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
 };
+
+export interface AdminStatsResponse {
+  month: string;
+  summary: {
+    active_count: number;
+    completed_count: number;
+    confirmed_count: number;
+    cancelled_count: number;
+    no_show_count: number;
+    total_revenue_pln: number;
+    completed_revenue_pln: number;
+    total_minutes: number;
+    unique_clients: number;
+  };
+  top_services: Array<{ name: string; count: number; revenue_pln: number }>;
+  daily: Array<{ date: string; count: number; revenue_pln: number }>;
+}
 
 export interface AdminDayResponse {
   date: string;
@@ -280,4 +310,9 @@ export const adminApi = {
 
   testTelegram: () =>
     request<{ ok: boolean }>('/api/admin/test-telegram', { method: 'POST' }),
+
+  stats: (month?: string) =>
+    request<AdminStatsResponse>(
+      month ? `/api/admin/stats?month=${encodeURIComponent(month)}` : '/api/admin/stats',
+    ),
 };

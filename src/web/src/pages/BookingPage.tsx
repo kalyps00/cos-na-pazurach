@@ -8,11 +8,14 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Images,
   Instagram,
   MapPin,
   Phone,
   Sparkles,
   User,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import type {
   AddonItem,
@@ -65,12 +68,18 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientNote, setClientNote] = useState('');
+  const [rodoAccepted, setRodoAccepted] = useState(false);
   const [websiteHoneypot, setWebsiteHoneypot] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [lightboxItem, setLightboxItem] = useState<{
+    url: string;
+    title: string;
+    subtitle?: string;
+  } | null>(null);
 
   // Wczytanie katalogu i zapamiętanych danych klientki
   useEffect(() => {
@@ -355,8 +364,11 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
             </p>
           )}
 
-          {(studio.studio_address || studio.instagram_handle || studio.studio_phone) && (
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-white/90">
+          {(studio.studio_address ||
+            studio.instagram_handle ||
+            studio.instagram_highlights_url ||
+            studio.studio_phone) && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-white/90">
               {studio.studio_address && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5" />
@@ -371,6 +383,18 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                   className="inline-flex items-center gap-1 underline underline-offset-2"
                 >
                   <Instagram className="w-3.5 h-3.5" />@{studio.instagram_handle.replace(/^@/, '')}
+                </a>
+              )}
+              {studio.instagram_highlights_url && (
+                <a
+                  href={studio.instagram_highlights_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full font-semibold transition"
+                >
+                  <Images className="w-3.5 h-3.5" />
+                  Zobacz prace
+                  <ExternalLink className="w-3 h-3 opacity-80" />
                 </a>
               )}
               {studio.studio_phone && (
@@ -430,6 +454,49 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
         {/* === KROK 1: USŁUGA + DODATKI === */}
         {step === 1 && (
           <>
+            {studio.gallery_urls.length > 0 && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#9d6c7d]">
+                    Ostatnie stylizacje
+                  </h2>
+                  {studio.instagram_highlights_url && (
+                    <a
+                      href={studio.instagram_highlights_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-semibold text-[#c94f7c] inline-flex items-center gap-1"
+                    >
+                      Więcej na IG <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
+                  {studio.gallery_urls.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() =>
+                        setLightboxItem({
+                          url,
+                          title: `Stylizacja ${idx + 1}`,
+                          subtitle: studio.studio_name,
+                        })
+                      }
+                      className="shrink-0 w-24 h-24 rounded-2xl overflow-hidden border border-[#f0dde3] bg-[#fdf7f9] focus:outline-none focus:ring-2 focus:ring-[#c94f7c]"
+                    >
+                      <img
+                        src={url}
+                        alt={`Stylizacja ${idx + 1} — ${studio.studio_name}`}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {groupedServices.map(([category, list]) => (
               <section key={category} className="space-y-2.5">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#9d6c7d] px-1">
@@ -450,20 +517,61 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-[15px] text-[#2b1f24] flex items-center gap-2">
-                              <span>{service.name}</span>
-                              {selected && (
-                                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#c94f7c] text-white shrink-0">
-                                  <Check className="w-3.5 h-3.5" />
+                          <div className="flex items-start gap-3 min-w-0">
+                            {service.image_url && (
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Powiększ zdjęcie: ${service.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLightboxItem({
+                                    url: service.image_url,
+                                    title: service.name,
+                                    subtitle: `${formatDuration(service.duration_min)} · ${service.price_pln} zł${
+                                      service.description ? ` — ${service.description}` : ''
+                                    }`,
+                                  });
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setLightboxItem({
+                                      url: service.image_url,
+                                      title: service.name,
+                                      subtitle: `${formatDuration(service.duration_min)} · ${service.price_pln} zł`,
+                                    });
+                                  }
+                                }}
+                                className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-[#f0dde3] bg-[#fdf7f9] group"
+                              >
+                                <img
+                                  src={service.image_url}
+                                  alt={service.name}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-black/55 text-white flex items-center justify-center">
+                                  <ZoomIn className="w-3 h-3" />
                                 </span>
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-semibold text-[15px] text-[#2b1f24] flex items-center gap-2">
+                                <span>{service.name}</span>
+                                {selected && (
+                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#c94f7c] text-white shrink-0">
+                                    <Check className="w-3.5 h-3.5" />
+                                  </span>
+                                )}
+                              </div>
+                              {service.description && (
+                                <p className="mt-1 text-xs text-[#7a626b] leading-relaxed">
+                                  {service.description}
+                                </p>
                               )}
                             </div>
-                            {service.description && (
-                              <p className="mt-1 text-xs text-[#7a626b] leading-relaxed">
-                                {service.description}
-                              </p>
-                            )}
                           </div>
                           <div className="text-right shrink-0">
                             <div className="font-bold text-[#b33c69]">{service.price_pln} zł</div>
@@ -504,9 +612,9 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                             : 'bg-white border-[#f0dde3] hover:border-[#dfb8c6]'
                         }`}
                       >
-                        <div className="flex items-start gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
+                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
                               checked
                                 ? 'bg-[#c94f7c] border-[#c94f7c] text-white'
                                 : 'border-[#d6bcc5] bg-white'
@@ -514,6 +622,45 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                           >
                             {checked && <Check className="w-3.5 h-3.5" />}
                           </span>
+                          {addon.image_url && (
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Powiększ zdjęcie: ${addon.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLightboxItem({
+                                  url: addon.image_url,
+                                  title: addon.name,
+                                  subtitle: `+${addon.duration_min} min · +${addon.price_pln} zł${
+                                    addon.description ? ` — ${addon.description}` : ''
+                                  }`,
+                                });
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setLightboxItem({
+                                    url: addon.image_url,
+                                    title: addon.name,
+                                    subtitle: `+${addon.duration_min} min · +${addon.price_pln} zł`,
+                                  });
+                                }
+                              }}
+                              className="relative shrink-0 w-12 h-12 rounded-xl overflow-hidden border border-[#f0dde3] bg-[#fdf7f9]"
+                            >
+                              <img
+                                src={addon.image_url}
+                                alt={addon.name}
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/55 text-white flex items-center justify-center">
+                                <ZoomIn className="w-2.5 h-2.5" />
+                              </span>
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-[#2b1f24]">{addon.name}</div>
                             {addon.description && (
@@ -815,10 +962,47 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                 />
               </div>
 
-              <p className="text-[11px] text-[#8d747e] leading-relaxed">
-                Wizytę możesz bezpłatnie odwołać online najpóźniej{' '}
-                <strong>{studio.cancel_limit_hours}h</strong> przed terminem.
-              </p>
+              <div className="pt-2 border-t border-[#f5e7ec] space-y-2.5">
+                <label className="flex items-start gap-2.5 text-xs text-[#5c434d] leading-relaxed cursor-pointer">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={rodoAccepted}
+                    onChange={(e) => setRodoAccepted(e.target.checked)}
+                    className="mt-0.5 rounded border-[#d6bcc5] accent-[#c94f7c]"
+                  />
+                  <span>
+                    Akceptuję zasady rezerwacji (bezpłatne odwołanie lub przełożenie do{' '}
+                    <strong>{studio.cancel_limit_hours}h</strong> przed wizytą) oraz zapoznałam się
+                    z informacją o przetwarzaniu danych osobowych (RODO). *
+                  </span>
+                </label>
+
+                <details className="bg-[#fdf7f9] border border-[#f2dce2] rounded-xl px-3 py-2 text-[11px] text-[#7a626b] leading-relaxed">
+                  <summary className="font-semibold text-[#5c434d] cursor-pointer">
+                    Informacja o przetwarzaniu danych osobowych (RODO)
+                  </summary>
+                  <div className="mt-2 space-y-1.5">
+                    <p>
+                      <strong>Administrator danych:</strong> {studio.studio_name}
+                      {studio.studio_address ? `, ${studio.studio_address}` : ''}
+                      {studio.studio_phone ? `, tel. ${studio.studio_phone}` : ''}.
+                    </p>
+                    <p>
+                      <strong>Cel i podstawa prawna:</strong> podane dane (imię, numer telefonu oraz
+                      opcjonalnie adres e-mail i uwagi) przetwarzane są wyłącznie w celu rezerwacji,
+                      realizacji i ewentualnego kontaktu w sprawie wizyty (art. 6 ust. 1 lit. b
+                      RODO).
+                    </p>
+                    <p>
+                      <strong>Prawa i przechowywanie:</strong> dane nie są wykorzystywane w celach
+                      marketingowych ani przekazywane podmiotom trzecim. Masz prawo do wglądu,
+                      poprawienia lub usunięcia swoich danych — wystarczy skontaktować się ze studiem
+                      telefonicznie lub przez Instagram.
+                    </p>
+                  </div>
+                </details>
+              </div>
             </div>
           </form>
         )}
@@ -1000,6 +1184,39 @@ export function BookingPage({ onNavigate }: { onNavigate: (path: string) => void
                   {submitting ? 'Rezerwuję...' : `Zarezerwuj (${totalPrice} zł)`}
                 </button>
               </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {lightboxItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxItem(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxItem(null)}
+            aria-label="Zamknij podgląd"
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxItem.url}
+            alt={lightboxItem.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[75vh] max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="text-center text-white max-w-md px-2 space-y-1"
+          >
+            <div className="text-base font-bold">{lightboxItem.title}</div>
+            {lightboxItem.subtitle && (
+              <div className="text-xs text-white/80 leading-relaxed">{lightboxItem.subtitle}</div>
             )}
           </div>
         </div>

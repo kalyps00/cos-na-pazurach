@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Clock, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Clock, Edit3, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import type { AddonItem, ServiceItem } from '../../../../shared/types';
 import { adminApi } from '../../lib/api';
 import { formatDuration } from '../../lib/format';
+import { compressImageFile } from '../../lib/image';
 
 export function ServicesTab() {
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -16,6 +17,8 @@ export function ServicesTab() {
   const [category, setCategory] = useState('Hybryda');
   const [durationMin, setDurationMin] = useState(75);
   const [pricePln, setPricePln] = useState(110);
+  const [imageUrl, setImageUrl] = useState('');
+  const [compressingImg, setCompressingImg] = useState(false);
   const [sortOrder, setSortOrder] = useState(50);
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,6 +44,7 @@ export function ServicesTab() {
     setCategory(svc?.category ?? 'Hybryda');
     setDurationMin(svc?.duration_min ?? 75);
     setPricePln(svc?.price_pln ?? 110);
+    setImageUrl(svc?.image_url ?? '');
     setSortOrder(svc?.sort_order ?? 50);
     setActive(svc ? svc.active === 1 : true);
   };
@@ -52,8 +56,24 @@ export function ServicesTab() {
     setDescription(addon?.description ?? '');
     setDurationMin(addon?.duration_min ?? 15);
     setPricePln(addon?.price_pln ?? 20);
+    setImageUrl(addon?.image_url ?? '');
     setSortOrder(addon?.sort_order ?? 50);
     setActive(addon ? addon.active === 1 : true);
+  };
+
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressingImg(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setImageUrl(compressed);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Nie udało się wgrać zdjęcia');
+    } finally {
+      setCompressingImg(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -67,6 +87,7 @@ export function ServicesTab() {
           category,
           duration_min: durationMin,
           price_pln: pricePln,
+          image_url: imageUrl,
           sort_order: sortOrder,
           active,
         };
@@ -81,6 +102,7 @@ export function ServicesTab() {
           description,
           duration_min: durationMin,
           price_pln: pricePln,
+          image_url: imageUrl,
           sort_order: sortOrder,
           active,
         };
@@ -130,25 +152,34 @@ export function ServicesTab() {
                 s.active === 0 ? 'opacity-55' : ''
               }`}
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#fdf0f4] text-[#b33c69]">
-                    {s.category}
-                  </span>
-                  {s.active === 0 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                      Ukryta
+              <div className="flex items-center gap-3 min-w-0">
+                {s.image_url && (
+                  <img
+                    src={s.image_url}
+                    alt={s.name}
+                    className="w-12 h-12 rounded-xl object-cover border border-[#f0dde3] shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#fdf0f4] text-[#b33c69]">
+                      {s.category}
                     </span>
-                  )}
-                </div>
-                <div className="font-bold text-sm text-[#2b1f24] mt-1">{s.name}</div>
-                <div className="text-xs text-[#7a626b] mt-0.5 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {formatDuration(s.duration_min)}
-                  </span>
-                  <span>·</span>
-                  <span className="font-bold text-[#b33c69]">{s.price_pln} zł</span>
+                    {s.active === 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                        Ukryta
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-bold text-sm text-[#2b1f24] mt-1">{s.name}</div>
+                  <div className="text-xs text-[#7a626b] mt-0.5 flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {formatDuration(s.duration_min)}
+                    </span>
+                    <span>·</span>
+                    <span className="font-bold text-[#b33c69]">{s.price_pln} zł</span>
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -204,10 +235,19 @@ export function ServicesTab() {
                 a.active === 0 ? 'opacity-55' : ''
               }`}
             >
-              <div className="min-w-0">
-                <div className="font-semibold text-sm text-[#2b1f24]">{a.name}</div>
-                <div className="text-xs text-[#7a626b]">
-                  +{a.duration_min} min · +{a.price_pln} zł
+              <div className="flex items-center gap-3 min-w-0">
+                {a.image_url && (
+                  <img
+                    src={a.image_url}
+                    alt={a.name}
+                    className="w-10 h-10 rounded-xl object-cover border border-[#f0dde3] shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#2b1f24]">{a.name}</div>
+                  <div className="text-xs text-[#7a626b]">
+                    +{a.duration_min} min · +{a.price_pln} zł
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -330,6 +370,62 @@ export function ServicesTab() {
                   onChange={(e) => setSortOrder(Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-sm"
                 />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[#5c434d]">
+                Zdjęcie przykładowe (np. długie / krótkie / french / migdał)
+              </label>
+
+              <div className="flex items-center gap-3">
+                {imageUrl ? (
+                  <img
+                    src={imageUrl}
+                    alt="Podgląd usługi"
+                    className="w-16 h-16 rounded-xl object-cover border border-[#e6d0d8] shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-xl border border-dashed border-[#dfc4ce] bg-[#fdf7f9] flex items-center justify-center text-[#b897a4] shrink-0">
+                    <ImagePlus className="w-5 h-5" />
+                  </div>
+                )}
+
+                <div className="flex-1 space-y-1.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    <label className="px-3 py-1.5 rounded-xl bg-[#fdf0f4] text-[#9b2f58] text-xs font-bold cursor-pointer inline-flex items-center gap-1 hover:bg-[#f9e1ea]">
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      {compressingImg ? 'Przetwarzam...' : 'Wybierz z telefonu / dysku'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={compressingImg}
+                        onChange={handleImageFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold"
+                      >
+                        Usuń
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={imageUrl.startsWith('data:') ? '' : imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    placeholder={
+                      imageUrl.startsWith('data:')
+                        ? 'Wgrano zdjęcie z pliku (skompresowane)'
+                        : 'lub wklej link https://...'
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#e6d0d8] text-xs"
+                  />
+                </div>
               </div>
             </div>
 

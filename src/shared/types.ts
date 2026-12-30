@@ -9,6 +9,7 @@ export interface ServiceItem {
   category: string;
   duration_min: number;
   price_pln: number;
+  image_url: string;
   sort_order: number;
   active: number;
 }
@@ -19,6 +20,7 @@ export interface AddonItem {
   description: string;
   duration_min: number;
   price_pln: number;
+  image_url: string;
   sort_order: number;
   active: number;
 }
@@ -102,6 +104,8 @@ export interface StudioSettings {
   studio_address: string;
   studio_phone: string;
   instagram_handle: string;
+  instagram_highlights_url: string;
+  gallery_urls: string[];
   welcome_message: string;
   buffer_min: number;
   slot_mode: SlotMode;
@@ -121,6 +125,8 @@ export interface PublicStudioInfo {
   studio_address: string;
   studio_phone: string;
   instagram_handle: string;
+  instagram_highlights_url: string;
+  gallery_urls: string[];
   welcome_message: string;
   max_advance_days: number;
   cancel_limit_hours: number;
@@ -160,7 +166,10 @@ export interface BookingConfirmation {
   client_note: string;
   cancel_token: string;
   can_cancel: boolean;
+  can_reschedule: boolean;
   cancel_limit_hours: number;
+  max_advance_days: number;
+  today: string;
   studio_name: string;
   studio_address: string;
 }

@@ -20,6 +20,8 @@ const DEFAULT_SETTINGS: StudioSettings = {
   studio_address: '',
   studio_phone: '',
   instagram_handle: '',
+  instagram_highlights_url: '',
+  gallery_urls: [],
   welcome_message:
     'Wybierz usługę, ewentualne dodatki i dogodny termin. W razie pytań pisz na Instagramie!',
   buffer_min: 15,
@@ -61,6 +63,19 @@ export async function getSettings(db: D1Database): Promise<StudioSettings> {
     }
   }
 
+  let galleryUrls = DEFAULT_SETTINGS.gallery_urls;
+  const rawGallery = map.get('gallery_urls_json');
+  if (rawGallery) {
+    try {
+      const parsed = JSON.parse(rawGallery);
+      if (Array.isArray(parsed)) {
+        galleryUrls = parsed.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+      }
+    } catch {
+      // zachowaj domyślne
+    }
+  }
+
   const slotModeRaw = map.get('slot_mode');
   const slot_mode: SlotMode =
     slotModeRaw === 'anti_gap' || slotModeRaw === 'interval_30' || slotModeRaw === 'fixed'
@@ -73,6 +88,9 @@ export async function getSettings(db: D1Database): Promise<StudioSettings> {
     studio_address: map.get('studio_address') ?? DEFAULT_SETTINGS.studio_address,
     studio_phone: map.get('studio_phone') ?? DEFAULT_SETTINGS.studio_phone,
     instagram_handle: map.get('instagram_handle') ?? DEFAULT_SETTINGS.instagram_handle,
+    instagram_highlights_url:
+      map.get('instagram_highlights_url') ?? DEFAULT_SETTINGS.instagram_highlights_url,
+    gallery_urls: galleryUrls,
     welcome_message: map.get('welcome_message') ?? DEFAULT_SETTINGS.welcome_message,
     buffer_min: num('buffer_min', DEFAULT_SETTINGS.buffer_min),
     slot_mode,
@@ -94,6 +112,8 @@ export function toPublicStudioInfo(settings: StudioSettings): PublicStudioInfo {
     studio_address: settings.studio_address,
     studio_phone: settings.studio_phone,
     instagram_handle: settings.instagram_handle,
+    instagram_highlights_url: settings.instagram_highlights_url,
+    gallery_urls: settings.gallery_urls,
     welcome_message: settings.welcome_message,
     max_advance_days: settings.max_advance_days,
     cancel_limit_hours: settings.cancel_limit_hours,
@@ -111,6 +131,10 @@ export async function updateSettings(
   if (patch.studio_address !== undefined) entries.push(['studio_address', patch.studio_address]);
   if (patch.studio_phone !== undefined) entries.push(['studio_phone', patch.studio_phone]);
   if (patch.instagram_handle !== undefined) entries.push(['instagram_handle', patch.instagram_handle]);
+  if (patch.instagram_highlights_url !== undefined)
+    entries.push(['instagram_highlights_url', patch.instagram_highlights_url]);
+  if (patch.gallery_urls !== undefined)
+    entries.push(['gallery_urls_json', JSON.stringify(patch.gallery_urls)]);
   if (patch.welcome_message !== undefined) entries.push(['welcome_message', patch.welcome_message]);
   if (patch.buffer_min !== undefined) entries.push(['buffer_min', String(patch.buffer_min)]);
   if (patch.slot_mode !== undefined) entries.push(['slot_mode', patch.slot_mode]);

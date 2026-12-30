@@ -30,10 +30,18 @@ import {
   isValidDateStr,
   warsawDateTimeToUtcDate,
 } from '../domain/time';
-import { createPublicBookingSchema } from '../domain/validation';
+import { createPublicBookingSchema, reschedulePublicBookingSchema } from '../domain/validation';
 import { generateCancelToken } from '../services/auth';
-import { sendBookingCancelledEmail, sendBookingConfirmationEmail } from '../services/email';
-import { notifyStylistCancellation, notifyStylistNewBooking } from '../services/telegram';
+import {
+  sendBookingCancelledEmail,
+  sendBookingConfirmationEmail,
+  sendBookingRescheduledEmail,
+} from '../services/email';
+import {
+  notifyStylistCancellation,
+  notifyStylistNewBooking,
+  notifyStylistReschedule,
+} from '../services/telegram';
 
 export const publicRoutes = new Hono<{ Bindings: Env }>();
 
@@ -94,17 +102,21 @@ publicRoutes.get('/availability', async (c) => {
   const warsawNow = getNowInWarsaw(now);
 
   const rawFrom = c.req.query('from');
+  const excludeToken = (c.req.query('exclude_token') || '').trim();
   const fromDate = rawFrom && isValidDateStr(rawFrom) ? rawFrom : warsawNow.date;
   const requestedDays = Number(c.req.query('days') || settings.max_advance_days + 1);
   const daysCount = Math.max(1, Math.min(62, requestedDays));
   const toDate = addDays(fromDate, daysCount - 1);
 
-  const [workingHours, overrides, blocks, appointments] = await Promise.all([
+  const [workingHours, overrides, blocks, rawAppointments] = await Promise.all([
     getWorkingHours(c.env.DB),
     getDayOverridesInRange(c.env.DB, fromDate, toDate),
     getTimeBlocksInRange(c.env.DB, fromDate, toDate),
     getActiveAppointmentsInRange(c.env.DB, fromDate, toDate),
   ]);
+  const appointments = excludeToken
+    ? rawAppointments.filter((a) => a.cancel_token !== excludeToken)
+    : rawAppointments;
 
   const whMap = new Map(workingHours.map((w) => [w.day_of_week, w]));
   const overrideMap = new Map(overrides.map((o) => [o.date, o]));
@@ -158,14 +170,18 @@ publicRoutes.get('/slots', async (c) => {
     return c.json({ error: 'Podaj poprawną datę (RRRR-MM-DD)' }, 400);
   }
   const durationMin = Math.max(15, Math.min(480, Number(c.req.query('duration_min') || 75)));
+  const excludeToken = (c.req.query('exclude_token') || '').trim();
   const settings = await getSettings(c.env.DB);
 
-  const [workingHours, overrides, blocks, appointments] = await Promise.all([
+  const [workingHours, overrides, blocks, rawAppointments] = await Promise.all([
     getWorkingHours(c.env.DB),
     getDayOverridesInRange(c.env.DB, date, date),
     getTimeBlocksInRange(c.env.DB, date, date),
     getActiveAppointmentsInRange(c.env.DB, date, date),
   ]);
+  const appointments = excludeToken
+    ? rawAppointments.filter((a) => a.cancel_token !== excludeToken)
+    : rawAppointments;
 
   const whMap = new Map(workingHours.map((w) => [w.day_of_week, w]));
   const window = resolveDayWindow(date, whMap, overrides[0]);
@@ -369,6 +385,12 @@ publicRoutes.post('/bookings', async (c) => {
     ]),
   );
 
+  const canModify = computeCanCancel(
+    body.date,
+    body.start_min,
+    'confirmed',
+    settings.cancel_limit_hours,
+  );
   const response: BookingConfirmation = {
     id: inserted.id,
     date: body.date,
@@ -386,8 +408,11 @@ publicRoutes.post('/bookings', async (c) => {
     client_email: body.client_email,
     client_note: body.client_note,
     cancel_token: cancelToken,
-    can_cancel: computeCanCancel(body.date, body.start_min, 'confirmed', settings.cancel_limit_hours),
+    can_cancel: canModify,
+    can_reschedule: canModify,
     cancel_limit_hours: settings.cancel_limit_hours,
+    max_advance_days: settings.max_advance_days,
+    today: getNowInWarsaw().date,
     studio_name: settings.studio_name,
     studio_address: settings.studio_address,
   };
@@ -405,6 +430,12 @@ publicRoutes.get('/bookings/:token', async (c) => {
     return c.json({ error: 'Nie znaleziono wizyty' }, 404);
   }
 
+  const canModify = computeCanCancel(
+    appt.date,
+    appt.start_min,
+    appt.status,
+    settings.cancel_limit_hours,
+  );
   const confirmation: BookingConfirmation = {
     id: appt.id,
     date: appt.date,
@@ -422,13 +453,193 @@ publicRoutes.get('/bookings/:token', async (c) => {
     client_email: appt.client_email || '',
     client_note: appt.client_note,
     cancel_token: appt.cancel_token,
-    can_cancel: computeCanCancel(appt.date, appt.start_min, appt.status, settings.cancel_limit_hours),
+    can_cancel: canModify,
+    can_reschedule: canModify,
     cancel_limit_hours: settings.cancel_limit_hours,
+    max_advance_days: settings.max_advance_days,
+    today: getNowInWarsaw().date,
     studio_name: settings.studio_name,
     studio_address: settings.studio_address,
   };
 
   return c.json(confirmation);
+});
+
+publicRoutes.post('/bookings/:token/reschedule', async (c) => {
+  const token = c.req.param('token');
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Nieprawidłowy format JSON' }, 400);
+  }
+
+  const parsed = reschedulePublicBookingSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstErr = parsed.error.issues[0]?.message || 'Podaj poprawną datę i godzinę';
+    return c.json({ error: firstErr, issues: parsed.error.issues }, 400);
+  }
+  const body = parsed.data;
+
+  const [appt, settings] = await Promise.all([
+    getAppointmentByToken(c.env.DB, token),
+    getSettings(c.env.DB),
+  ]);
+
+  if (!appt) {
+    return c.json({ error: 'Nie znaleziono wizyty' }, 404);
+  }
+  if (!computeCanCancel(appt.date, appt.start_min, appt.status, settings.cancel_limit_hours)) {
+    return c.json(
+      {
+        error: `Wizytę można przełożyć online najpóźniej ${settings.cancel_limit_hours}h przed terminem. Napisz proszę bezpośrednio na Instagramie lub SMS-em.`,
+      },
+      400,
+    );
+  }
+  if (body.date === appt.date && body.start_min === appt.start_min) {
+    return c.json({ error: 'Wybrano dokładnie ten sam termin co obecnie.' }, 400);
+  }
+
+  const [workingHours, overrides, blocks, existingAppts] = await Promise.all([
+    getWorkingHours(c.env.DB),
+    getDayOverridesInRange(c.env.DB, body.date, body.date),
+    getTimeBlocksInRange(c.env.DB, body.date, body.date),
+    getActiveAppointmentsInRange(c.env.DB, body.date, body.date),
+  ]);
+
+  const otherAppts = existingAppts.filter((a) => a.id !== appt.id);
+  const whMap = new Map(workingHours.map((w) => [w.day_of_week, w]));
+  const window = resolveDayWindow(body.date, whMap, overrides[0]);
+  const busy = buildBusyIntervalsForDay(otherAppts, blocks);
+
+  const validSlots = computeAvailableSlots({
+    date: body.date,
+    durationMin: appt.total_duration_min,
+    bufferMin: settings.buffer_min,
+    slotMode: settings.slot_mode,
+    fixedSlots: settings.fixed_slots,
+    minUsefulGapMin: settings.min_useful_gap_min,
+    minLeadHours: settings.min_lead_hours,
+    maxAdvanceDays: settings.max_advance_days,
+    window,
+    busy,
+  });
+
+  const chosenSlot = validSlots.find((s) => s.start_min === body.start_min);
+  const newEndMin = body.start_min + appt.total_duration_min;
+
+  if (
+    !chosenSlot ||
+    hasTimeConflict(body.start_min, newEndMin, settings.buffer_min, otherAppts, blocks)
+  ) {
+    return c.json(
+      {
+        error:
+          'Ten termin został właśnie zajęty lub jest już niedostępny. Wybierz proszę inną godzinę.',
+      },
+      409,
+    );
+  }
+
+  // Ponowne szybkie sprawdzenie kolizji tuż przed zapisem
+  const freshAppts = (await getActiveAppointmentsInRange(c.env.DB, body.date, body.date)).filter(
+    (a) => a.id !== appt.id,
+  );
+  if (hasTimeConflict(body.start_min, newEndMin, settings.buffer_min, freshAppts, blocks)) {
+    return c.json(
+      { error: 'Ktoś właśnie zarezerwował tę godzinę. Wybierz inny wolny termin.' },
+      409,
+    );
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE appointments
+     SET date = ?, start_min = ?, end_min = ?, buffer_min = ?,
+         reminder_email_sent_at = NULL, manual_reminder_sent_at = NULL,
+         updated_at = datetime('now')
+     WHERE id = ?`,
+  )
+    .bind(body.date, body.start_min, newEndMin, settings.buffer_min, appt.id)
+    .run();
+
+  const addons = parseAddonsSnapshot(appt.addons_json);
+  const baseUrl = getPublicBaseUrl(c.env, c.req.url);
+  const manageUrl = `${baseUrl}/wizyta/${appt.cancel_token}`;
+  const icsUrl = `${baseUrl}/api/public/bookings/${appt.cancel_token}/calendar.ics`;
+  const adminUrl = `${baseUrl}/admin?date=${body.date}`;
+
+  runBackground(
+    c,
+    Promise.all([
+      notifyStylistReschedule(c.env, {
+        studioName: settings.studio_name,
+        oldDate: appt.date,
+        oldStartMin: appt.start_min,
+        newDate: body.date,
+        newStartMin: body.start_min,
+        newEndMin,
+        clientName: appt.client_name || 'Klientka',
+        clientPhone: appt.client_phone || '',
+        serviceName: appt.service_name_snapshot,
+        adminUrl,
+      }),
+      appt.client_email
+        ? sendBookingRescheduledEmail(c.env, {
+            studioName: settings.studio_name,
+            studioAddress: settings.studio_address,
+            clientName: appt.client_name || '',
+            clientEmail: appt.client_email,
+            oldDate: appt.date,
+            oldStartMin: appt.start_min,
+            date: body.date,
+            startMin: body.start_min,
+            endMin: newEndMin,
+            serviceName: appt.service_name_snapshot,
+            addons,
+            totalDurationMin: appt.total_duration_min,
+            totalPricePln: appt.total_price_pln,
+            manageUrl,
+            icsUrl,
+            cancelLimitHours: settings.cancel_limit_hours,
+          })
+        : Promise.resolve(),
+    ]),
+  );
+
+  const canModifyNew = computeCanCancel(
+    body.date,
+    body.start_min,
+    'confirmed',
+    settings.cancel_limit_hours,
+  );
+  const updated: BookingConfirmation = {
+    id: appt.id,
+    date: body.date,
+    start_min: body.start_min,
+    end_min: newEndMin,
+    start_label: formatMinutes(body.start_min),
+    end_label: formatMinutes(newEndMin),
+    service_name: appt.service_name_snapshot,
+    addons,
+    total_duration_min: appt.total_duration_min,
+    total_price_pln: appt.total_price_pln,
+    status: 'confirmed',
+    client_name: appt.client_name || '',
+    client_phone: appt.client_phone || '',
+    client_email: appt.client_email || '',
+    client_note: appt.client_note,
+    cancel_token: appt.cancel_token,
+    can_cancel: canModifyNew,
+    can_reschedule: canModifyNew,
+    cancel_limit_hours: settings.cancel_limit_hours,
+    max_advance_days: settings.max_advance_days,
+    today: getNowInWarsaw().date,
+    studio_name: settings.studio_name,
+    studio_address: settings.studio_address,
+  };
+
+  return c.json(updated, 200);
 });
 
 publicRoutes.post('/bookings/:token/cancel', async (c) => {

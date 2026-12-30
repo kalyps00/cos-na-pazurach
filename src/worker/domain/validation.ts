@@ -33,9 +33,28 @@ export const createPublicBookingSchema = z.object({
   website: z.string().max(0).optional().default(''),
 });
 
+export const reschedulePublicBookingSchema = z.object({
+  date: dateSchema,
+  start_min: z.number().int().min(0).max(1425),
+});
+
 export const adminLoginSchema = z.object({
   password: z.string().min(1, 'Podaj hasło'),
 });
+
+export const optionalImageUrlSchema = z
+  .string()
+  .trim()
+  .max(260_000, 'Zdjęcie jest zbyt duże (maks. ~180 KB po kompresji)')
+  .refine(
+    (v) =>
+      v === '' ||
+      /^https?:\/\/.+/i.test(v) ||
+      v.startsWith('/') ||
+      /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(v),
+    'Podaj poprawny link (https://...) lub wgraj zdjęcie (JPG/PNG/WebP)',
+  )
+  .default('');
 
 export const serviceUpsertSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -43,6 +62,7 @@ export const serviceUpsertSchema = z.object({
   category: z.string().trim().min(1).max(50).default('Stylizacja'),
   duration_min: z.number().int().min(15).max(480),
   price_pln: z.number().int().min(0).max(10000),
+  image_url: optionalImageUrlSchema,
   sort_order: z.number().int().min(0).max(9999).default(50),
   active: z.boolean().default(true),
 });
@@ -52,6 +72,7 @@ export const addonUpsertSchema = z.object({
   description: z.string().trim().max(300).default(''),
   duration_min: z.number().int().min(0).max(240),
   price_pln: z.number().int().min(0).max(5000),
+  image_url: optionalImageUrlSchema,
   sort_order: z.number().int().min(0).max(9999).default(50),
   active: z.boolean().default(true),
 });
@@ -137,6 +158,28 @@ export const settingsUpdateSchema = z.object({
   studio_address: z.string().trim().max(160).optional(),
   studio_phone: z.string().trim().max(30).optional(),
   instagram_handle: z.string().trim().max(60).optional(),
+  instagram_highlights_url: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (v) => v === '' || /^https?:\/\/.+/i.test(v),
+      'Link do relacji musi zaczynać się od http:// lub https://',
+    )
+    .optional(),
+  gallery_urls: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(400)
+        .refine(
+          (v) => /^https?:\/\/.+/i.test(v) || v.startsWith('/'),
+          'Adres zdjęcia musi zaczynać się od https:// lub /',
+        ),
+    )
+    .max(8)
+    .optional(),
   welcome_message: z.string().trim().max(400).optional(),
   buffer_min: z.number().int().min(0).max(60).optional(),
   slot_mode: z.enum(['anti_gap', 'interval_30', 'fixed']).optional(),

@@ -18,8 +18,7 @@ Ten dokument zbiera pełny kontekst biznesowy, decyzje architektoniczne, opis al
 3. **Odwołanie wizyty online:** unikalny link `/wizyta/:token`, domyślnie do **24 godzin** przed wizytą (konfigurowalne w `/admin`).
 4. **Powiadomienia (0 zł):**
    - E-mail do klientki (potwierdzenie + przypomnienie 24h przed wizytą przez Cron): **Resend** (z własną domeną `wizyty@cosnapazurach.pl`) lub **Brevo** (działa też bez domeny, np. z Gmaila).
-   - Powiadomienie dla stylistki (nowa wizyta, odwołanie, poranny plan dnia): **Telegram Bot API**.
-   - Przypomnienie ręczne 1 kliknięciem z telefonu stylistki: linki `sms:` i `wa.me` z polskim szablonem + znacznik „Przypomniano ✓” w bazie.
+   - **Generator wiadomości do skopiowania (0 zł):** przy każdej wizycie w `/admin` gotowy szablon (Przypomnienie / Potwierdzenie / Pytanie o potwierdzenie) z przyciskiem **„Kopiuj wiadomość”** do schowka, widocznym numerem telefonu do wysłania (z przyciskiem „Kopiuj nr”), linkiem WhatsApp oraz znacznikiem „Przypomniano ✓”.
    - Dodanie do kalendarza klientki: plik `.ics` (`/api/public/bookings/:token/calendar.ics`) + link Google Calendar.
 
 ---
@@ -88,7 +87,8 @@ Zaimplementowany w `src/worker/domain/slots.ts`:
 | `GET` | `/api/public/availability?duration_min=90&from=YYYY-MM-DD&days=46` | Liczba wolnych terminów per dzień (pod kropki w kalendarzu) |
 | `GET` | `/api/public/slots?date=YYYY-MM-DD&duration_min=90` | Dostępne godziny dla dnia (wg trybu Anti-Gap / 30 min / fixed) |
 | `POST` | `/api/public/bookings` | Utworzenie rezerwacji (`201`, atomowe sprawdzenie kolizji → `409 Conflict`, honeypot anty-spam) |
-| `GET` | `/api/public/bookings/:token` | Szczegóły wizyty i flaga `can_cancel` |
+| `GET` | `/api/public/bookings/:token` | Szczegóły wizyty oraz flagi `can_cancel` i `can_reschedule` |
+| `POST` | `/api/public/bookings/:token/reschedule` | Przełożenie wizyty na nowy termin (z limitem `cancel_limit_hours`, sprawdzeniem kolizji i powiadomieniem Telegram/E-mail) |
 | `POST` | `/api/public/bookings/:token/cancel` | Anulowanie wizyty (z weryfikacją limitu `cancel_limit_hours`) |
 | `GET` | `/api/public/bookings/:token/calendar.ics` | Plik kalendarza `.ics` |
 
@@ -118,14 +118,16 @@ Zaimplementowany w `src/worker/domain/slots.ts`:
 - [x] 12/12 testów Vitest + czysty build `vite build && tsc --noEmit` + weryfikacja E2E w lokalnym `wrangler dev`.
 
 ### Do zrobienia na produkcji (kolejne sesje)
-- [ ] Pierwsze wdrożenie na konto Cloudflare (`npx wrangler login` → `d1 create` → `db:migrate:remote` → `secret put` → `npm run deploy`).
-- [ ] Konfiguracja bota Telegram (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) i test z panelu `/admin`.
-- [ ] Zakup i podpięcie własnej domeny `cosnapazurach.pl` (np. OVHcloud) + Resend (`wizyty@cosnapazurach.pl`) + Cloudflare Email Routing na Gmail.
-- [ ] Dopasowanie realnych usług, cen, czasów trwania i godzin pracy stylistki w panelu `/admin`.
+- [x] Pierwsze wdrożenie na konto Cloudflare (`https://cos-na-pazurach.cosnapazurach.workers.dev`, baza D1 `WEUR`, migracje `0001`–`0003`, `SESSION_SECRET`).
+- [ ] Ustawienie hasła `ADMIN_PASSWORD` (`npx wrangler secret put ADMIN_PASSWORD`) oraz dopasowanie realnych usług, zdjęć przykładowych, cen, czasów i godzin pracy stylistki w panelu `/admin`.
+- [ ] Zakup i podpięcie własnej domeny `.pl` (np. OVHcloud → DNS Cloudflare) + opcjonalnie Resend (`wizyty@twojadomena.pl`) i reguły Rate Limiting w Cloudflare WAF.
+- [ ] Dodanie sekretów `CLOUDFLARE_API_TOKEN` i `CLOUDFLARE_ACCOUNT_ID` w GitHub Actions, aby aktywować cotygodniowy backup bazy D1.
 
 ### Pomysły na przyszły rozwój (opcjonalnie)
-- [ ] Automatyczne SMS-y przez SMSAPI / SerwerSMS (płatne ~10–15 gr/SMS, jako opcjonalny provider obok darmowych maili i 1-klik SMS).
-- [ ] Eksport miesięcznego podsumowania przychodów i liczby wizyt (CSV / widok statystyk miesięcznych w `/admin`).
-- [ ] Możliwość przełożenia terminu przez klientkę bezpośrednio na stronie `/wizyta/:token` (zamiast odwołaj + zarezerwuj ponownie).
-- [ ] Prosta galeria zdjęć prac lub link do wyróżnionych relacji Instagrama w nagłówku.
-- [ ] Automatyczny backup bazy D1 (np. tygodniowy zrzut przez GitHub Actions).
+- [x] Widok miesięcznych statystyk przychodów, liczby wizyt, czasu pracy i popularności usług w `/admin` (zakładka **Statystyki** + `GET /api/admin/stats`).
+- [x] Klauzula informacyjna RODO + akceptacja zasad rezerwacji w Kroku 3 formularza.
+- [x] Zdjęcia przykładowe dla poszczególnych usług i dodatków (wgrywane z telefonu z automatyczną kompresją w `/admin` + lightbox dla klientek).
+- [x] Generator wiadomości z gotowymi szablonami i kopiowaniem do schowka (wraz z numerem telefonu odbiorcy) przy każdej wizycie w `/admin`.
+- [x] Możliwość przełożenia terminu przez klientkę bezpośrednio na stronie `/wizyta/:token` (zamiast odwołaj + zarezerwuj ponownie).
+- [x] Prosta galeria zdjęć prac lub link do wyróżnionych relacji Instagrama w nagłówku (konfigurowalne w `/admin` → Grafik i ustawienia).
+- [x] Automatyczny backup bazy D1 (cotygodniowy zrzut `.sql.gz` przez `.github/workflows/d1-backup.yml` z retencją 90 dni).

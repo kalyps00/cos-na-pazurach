@@ -357,10 +357,19 @@ adminRoutes.post('/services', async (c) => {
   }
   const d = parsed.data;
   const row = await c.env.DB.prepare(
-    `INSERT INTO services (name, description, category, duration_min, price_pln, sort_order, active)
-     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    `INSERT INTO services (name, description, category, duration_min, price_pln, image_url, sort_order, active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
   )
-    .bind(d.name, d.description, d.category, d.duration_min, d.price_pln, d.sort_order, d.active ? 1 : 0)
+    .bind(
+      d.name,
+      d.description,
+      d.category,
+      d.duration_min,
+      d.price_pln,
+      d.image_url,
+      d.sort_order,
+      d.active ? 1 : 0,
+    )
     .first();
   return c.json(row, 201);
 });
@@ -375,7 +384,7 @@ adminRoutes.put('/services/:id', async (c) => {
   const d = parsed.data;
   const row = await c.env.DB.prepare(
     `UPDATE services
-     SET name = ?, description = ?, category = ?, duration_min = ?, price_pln = ?, sort_order = ?, active = ?
+     SET name = ?, description = ?, category = ?, duration_min = ?, price_pln = ?, image_url = ?, sort_order = ?, active = ?
      WHERE id = ? RETURNING *`,
   )
     .bind(
@@ -384,6 +393,7 @@ adminRoutes.put('/services/:id', async (c) => {
       d.category,
       d.duration_min,
       d.price_pln,
+      d.image_url,
       d.sort_order,
       d.active ? 1 : 0,
       id,
@@ -407,10 +417,10 @@ adminRoutes.post('/addons', async (c) => {
   }
   const d = parsed.data;
   const row = await c.env.DB.prepare(
-    `INSERT INTO addons (name, description, duration_min, price_pln, sort_order, active)
-     VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
+    `INSERT INTO addons (name, description, duration_min, price_pln, image_url, sort_order, active)
+     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
   )
-    .bind(d.name, d.description, d.duration_min, d.price_pln, d.sort_order, d.active ? 1 : 0)
+    .bind(d.name, d.description, d.duration_min, d.price_pln, d.image_url, d.sort_order, d.active ? 1 : 0)
     .first();
   return c.json(row, 201);
 });
@@ -425,10 +435,19 @@ adminRoutes.put('/addons/:id', async (c) => {
   const d = parsed.data;
   const row = await c.env.DB.prepare(
     `UPDATE addons
-     SET name = ?, description = ?, duration_min = ?, price_pln = ?, sort_order = ?, active = ?
+     SET name = ?, description = ?, duration_min = ?, price_pln = ?, image_url = ?, sort_order = ?, active = ?
      WHERE id = ? RETURNING *`,
   )
-    .bind(d.name, d.description, d.duration_min, d.price_pln, d.sort_order, d.active ? 1 : 0, id)
+    .bind(
+      d.name,
+      d.description,
+      d.duration_min,
+      d.price_pln,
+      d.image_url,
+      d.sort_order,
+      d.active ? 1 : 0,
+      id,
+    )
     .first();
   if (!row) return c.json({ error: 'Nie znaleziono dodatku' }, 404);
   return c.json(row);
@@ -604,4 +623,101 @@ adminRoutes.post('/test-telegram', async (c) => {
     return c.json({ error: 'Telegram odrzucił żądanie — sprawdź token bota i Chat ID.' }, 502);
   }
   return c.json({ ok: true });
+});
+
+// === STATYSTYKI MIESIĘCZNE ===
+adminRoutes.get('/stats', async (c) => {
+  const rawMonth = (c.req.query('month') || '').trim();
+  const month = /^\d{4}-\d{2}$/.test(rawMonth)
+    ? rawMonth
+    : getNowInWarsaw().date.slice(0, 7);
+
+  const { results: rows } = await c.env.DB.prepare(
+    `SELECT id, client_id, date, service_name_snapshot, total_duration_min, total_price_pln, status
+     FROM appointments
+     WHERE date LIKE ?
+     ORDER BY date ASC, start_min ASC`,
+  )
+    .bind(`${month}-%`)
+    .all<{
+      id: number;
+      client_id: number;
+      date: string;
+      service_name_snapshot: string;
+      total_duration_min: number;
+      total_price_pln: number;
+      status: 'confirmed' | 'completed' | 'cancelled' | 'no_show';
+    }>();
+
+  let activeCount = 0;
+  let completedCount = 0;
+  let confirmedCount = 0;
+  let cancelledCount = 0;
+  let noShowCount = 0;
+  let totalRevenuePln = 0;
+  let completedRevenuePln = 0;
+  let totalMinutes = 0;
+
+  const clientIds = new Set<number>();
+  const serviceMap = new Map<string, { name: string; count: number; revenue_pln: number }>();
+  const dayMap = new Map<string, { date: string; count: number; revenue_pln: number }>();
+
+  for (const r of rows) {
+    if (r.status === 'cancelled') {
+      cancelledCount += 1;
+      continue;
+    }
+    if (r.status === 'no_show') {
+      noShowCount += 1;
+      continue;
+    }
+
+    activeCount += 1;
+    totalRevenuePln += r.total_price_pln;
+    totalMinutes += r.total_duration_min;
+    clientIds.add(r.client_id);
+
+    if (r.status === 'completed') {
+      completedCount += 1;
+      completedRevenuePln += r.total_price_pln;
+    } else {
+      confirmedCount += 1;
+    }
+
+    const svc = serviceMap.get(r.service_name_snapshot) ?? {
+      name: r.service_name_snapshot,
+      count: 0,
+      revenue_pln: 0,
+    };
+    svc.count += 1;
+    svc.revenue_pln += r.total_price_pln;
+    serviceMap.set(r.service_name_snapshot, svc);
+
+    const day = dayMap.get(r.date) ?? { date: r.date, count: 0, revenue_pln: 0 };
+    day.count += 1;
+    day.revenue_pln += r.total_price_pln;
+    dayMap.set(r.date, day);
+  }
+
+  const topServices = Array.from(serviceMap.values()).sort(
+    (a, b) => b.count - a.count || b.revenue_pln - a.revenue_pln,
+  );
+  const daily = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+
+  return c.json({
+    month,
+    summary: {
+      active_count: activeCount,
+      completed_count: completedCount,
+      confirmed_count: confirmedCount,
+      cancelled_count: cancelledCount,
+      no_show_count: noShowCount,
+      total_revenue_pln: totalRevenuePln,
+      completed_revenue_pln: completedRevenuePln,
+      total_minutes: totalMinutes,
+      unique_clients: clientIds.size,
+    },
+    top_services: topServices,
+    daily,
+  });
 });

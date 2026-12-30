@@ -94,6 +94,33 @@ export async function notifyStylistCancellation(
   return sendTelegramMessage(env, text);
 }
 
+export async function notifyStylistReschedule(
+  env: Env,
+  params: {
+    studioName: string;
+    oldDate: string;
+    oldStartMin: number;
+    newDate: string;
+    newStartMin: number;
+    newEndMin: number;
+    clientName: string;
+    clientPhone: string;
+    serviceName: string;
+    adminUrl: string;
+  },
+): Promise<boolean> {
+  const text = [
+    `🔄 <b>Klientka przełożyła wizytę — ${escapeHtml(params.studioName)}</b>`,
+    `👤 ${escapeHtml(params.clientName)} (${escapeHtml(params.clientPhone)})`,
+    `✨ ${escapeHtml(params.serviceName)}`,
+    `❌ Było: ${escapeHtml(formatPolishDate(params.oldDate))}, ${formatMinutes(params.oldStartMin)}`,
+    `✅ Teraz: <b>${escapeHtml(formatPolishDate(params.newDate))}, ${formatMinutes(params.newStartMin)} – ${formatMinutes(params.newEndMin)}</b>`,
+    `\n<a href="${escapeHtml(params.adminUrl)}">Otwórz terminarz dnia</a>`,
+  ].join('\n');
+
+  return sendTelegramMessage(env, text);
+}
+
 export async function sendStylistDailyBrief(
   env: Env,
   studioName: string,

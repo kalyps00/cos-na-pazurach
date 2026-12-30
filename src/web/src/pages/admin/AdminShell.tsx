@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BarChart3,
   CalendarDays,
   ExternalLink,
   Lock,
@@ -13,8 +14,9 @@ import { ClientsTab } from './ClientsTab';
 import { DayScheduleTab } from './DayScheduleTab';
 import { ScheduleSettingsTab } from './ScheduleSettingsTab';
 import { ServicesTab } from './ServicesTab';
+import { StatsTab } from './StatsTab';
 
-type AdminTab = 'day' | 'services' | 'clients' | 'settings';
+type AdminTab = 'day' | 'services' | 'clients' | 'stats' | 'settings';
 
 export function AdminShell({
   onNavigate,
@@ -159,16 +161,18 @@ export function AdminShell({
         {tab === 'day' && <DayScheduleTab initialDate={initialDate} />}
         {tab === 'services' && <ServicesTab />}
         {tab === 'clients' && <ClientsTab />}
+        {tab === 'stats' && <StatsTab />}
         {tab === 'settings' && <ScheduleSettingsTab />}
       </main>
 
       {/* Dolna nawigacja mobilna PWA */}
       <nav className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#f0dde3] safe-bottom z-20">
-        <div className="max-w-lg mx-auto grid grid-cols-4 px-2 pt-2">
+        <div className="max-w-lg mx-auto grid grid-cols-5 px-1 pt-2">
           {[
             { id: 'day' as AdminTab, label: 'Terminarz', icon: CalendarDays },
             { id: 'services' as AdminTab, label: 'Usługi', icon: Sparkles },
             { id: 'clients' as AdminTab, label: 'Klientki', icon: Users },
+            { id: 'stats' as AdminTab, label: 'Statystyki', icon: BarChart3 },
             { id: 'settings' as AdminTab, label: 'Grafik', icon: Settings },
           ].map((item) => {
             const Icon = item.icon;

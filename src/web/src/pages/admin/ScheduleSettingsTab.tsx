@@ -21,6 +21,7 @@ export function ScheduleSettingsTab() {
   }>({ telegram_configured: false, email_provider: 'none' });
 
   const [fixedSlotsText, setFixedSlotsText] = useState('');
+  const [galleryUrlsText, setGalleryUrlsText] = useState('');
   const [newOverrideDate, setNewOverrideDate] = useState('');
   const [newOverrideWorking, setNewOverrideWorking] = useState(false);
   const [newOverrideStart, setNewOverrideStart] = useState(540);
@@ -40,6 +41,7 @@ export function ScheduleSettingsTab() {
       setSettings(sett.settings);
       setIntegrations(sett.integrations);
       setFixedSlotsText(sett.settings.fixed_slots.join(', '));
+      setGalleryUrlsText(sett.settings.gallery_urls.join('\n'));
     } finally {
       setLoading(false);
     }
@@ -94,13 +96,20 @@ export function ScheduleSettingsTab() {
       .split(/[,\s]+/)
       .map((s) => s.trim())
       .filter((s) => /^\d{2}:\d{2}$/.test(s));
+    const galleryUrls = galleryUrlsText
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
 
     const res = await adminApi.updateSettings({
       ...settings,
       fixed_slots: fixedSlots.length > 0 ? fixedSlots : settings.fixed_slots,
+      gallery_urls: galleryUrls,
     });
     setSettings(res.settings);
     setFixedSlotsText(res.settings.fixed_slots.join(', '));
+    setGalleryUrlsText(res.settings.gallery_urls.join('\n'));
     flashSaved('Zapisano ustawienia studia i terminarza.');
   };
 
@@ -449,6 +458,32 @@ export function ScheduleSettingsTab() {
                 className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-xs"
               />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+              Link do wyróżnionych relacji IG (przycisk „Zobacz prace” w nagłówku)
+            </label>
+            <input
+              type="url"
+              value={settings.instagram_highlights_url}
+              onChange={(e) =>
+                setSettings({ ...settings, instagram_highlights_url: e.target.value })
+              }
+              placeholder="https://www.instagram.com/stories/highlights/..."
+              className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#5c434d] mb-1">
+              Galeria zdjęć prac (opcjonalnie, 1 link URL w linii, maks. 8 zdjęć)
+            </label>
+            <textarea
+              rows={3}
+              value={galleryUrlsText}
+              onChange={(e) => setGalleryUrlsText(e.target.value)}
+              placeholder={'https://twojadomena.pl/prace/1.jpg\nhttps://twojadomena.pl/prace/2.jpg'}
+              className="w-full px-3 py-2 rounded-xl border border-[#e6d0d8] text-xs font-mono"
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#5c434d] mb-1">

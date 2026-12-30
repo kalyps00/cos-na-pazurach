@@ -259,5 +259,163 @@ describe('Testy integracyjne API — Coś na pazurach', () => {
     };
     expect(dayBody.appointments.length).toBe(1);
     expect(dayBody.blocks.length).toBe(1);
+
+    // Zapis i odczyt linku do wyróżnionych relacji IG oraz galerii zdjęć
+    const settRes = await app.request(
+      'http://localhost/api/admin/settings',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          instagram_highlights_url: 'https://www.instagram.com/stories/highlights/123456789/',
+          gallery_urls: [
+            'https://example.com/nails-1.jpg',
+            'https://example.com/nails-2.jpg',
+          ],
+        }),
+      },
+      env,
+    );
+    expect(settRes.status).toBe(200);
+
+    const bootstrapRes = await app.request('http://localhost/api/public/bootstrap', {}, env);
+    expect(bootstrapRes.status).toBe(200);
+    const bootstrapBody = (await bootstrapRes.json()) as {
+      studio: { instagram_highlights_url: string; gallery_urls: string[] };
+    };
+    expect(bootstrapBody.studio.instagram_highlights_url).toBe(
+      'https://www.instagram.com/stories/highlights/123456789/',
+    );
+    expect(bootstrapBody.studio.gallery_urls).toEqual([
+      'https://example.com/nails-1.jpg',
+      'https://example.com/nails-2.jpg',
+    ]);
+
+    // Dodanie zdjęcia przykładowego do usługi i dodatku
+    const sampleDataUrl =
+      'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+    const svcRes = await app.request(
+      'http://localhost/api/admin/services/1',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: 'Manicure hybrydowy (krótkie)',
+          description: 'Naturalna krótka płytka',
+          category: 'Hybryda',
+          duration_min: 75,
+          price_pln: 110,
+          image_url: sampleDataUrl,
+          sort_order: 10,
+          active: true,
+        }),
+      },
+      env,
+    );
+    expect(svcRes.status).toBe(200);
+    const updatedSvc = (await svcRes.json()) as { image_url: string };
+    expect(updatedSvc.image_url).toBe(sampleDataUrl);
+
+    // Miesięczne statystyki w /api/admin/stats
+    const statsMonth = targetDate.slice(0, 7);
+    const statsRes = await app.request(
+      `http://localhost/api/admin/stats?month=${statsMonth}`,
+      { headers: { Cookie: cookiePair } },
+      env,
+    );
+    expect(statsRes.status).toBe(200);
+    const statsBody = (await statsRes.json()) as {
+      month: string;
+      summary: { no_show_count: number };
+    };
+    expect(statsBody.month).toBe(statsMonth);
+    expect(statsBody.summary.no_show_count).toBe(1);
+  });
+
+  it('pozwala klientce przełożyć wizytę przez /api/public/bookings/:token/reschedule', async () => {
+    const app = createApp();
+    const env = createTestEnv();
+    const dateA = findUpcomingWeekday(7);
+    const dateB = findUpcomingWeekday(10);
+
+    const slotsA = (await (
+      await app.request(`http://localhost/api/public/slots?date=${dateA}&duration_min=75`, {}, env)
+    ).json()) as { slots: Array<{ start_min: number }> };
+    const slotA = slotsA.slots[0];
+
+    const createRes = await app.request(
+      'http://localhost/api/public/bookings',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service_id: 1,
+          addon_ids: [],
+          date: dateA,
+          start_min: slotA.start_min,
+          client_name: 'Maja Zmienna',
+          client_phone: '600 555 777',
+          client_email: '',
+        }),
+      },
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      cancel_token: string;
+      can_reschedule: boolean;
+      date: string;
+      start_min: number;
+    };
+    expect(created.can_reschedule).toBe(true);
+
+    // Próba przełożenia na dokładnie ten sam termin -> 400
+    const sameRes = await app.request(
+      `http://localhost/api/public/bookings/${created.cancel_token}/reschedule`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateA, start_min: slotA.start_min }),
+      },
+      env,
+    );
+    expect(sameRes.status).toBe(400);
+
+    // Pobierz wolne sloty na inny dzień z exclude_token
+    const slotsB = (await (
+      await app.request(
+        `http://localhost/api/public/slots?date=${dateB}&duration_min=75&exclude_token=${created.cancel_token}`,
+        {},
+        env,
+      )
+    ).json()) as { slots: Array<{ start_min: number }> };
+    expect(slotsB.slots.length).toBeGreaterThan(0);
+    const slotB = slotsB.slots[0];
+
+    // Przełożenie na nowy dzień -> 200
+    const rescheduleRes = await app.request(
+      `http://localhost/api/public/bookings/${created.cancel_token}/reschedule`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateB, start_min: slotB.start_min }),
+      },
+      env,
+    );
+    expect(rescheduleRes.status).toBe(200);
+    const updated = (await rescheduleRes.json()) as {
+      date: string;
+      start_min: number;
+      cancel_token: string;
+    };
+    expect(updated.date).toBe(dateB);
+    expect(updated.start_min).toBe(slotB.start_min);
+    expect(updated.cancel_token).toBe(created.cancel_token);
+
+    // Stary termin wrócił do wolnych
+    const slotsAAfter = (await (
+      await app.request(`http://localhost/api/public/slots?date=${dateA}&duration_min=75`, {}, env)
+    ).json()) as { slots: Array<{ start_min: number }> };
+    expect(slotsAAfter.slots.some((s) => s.start_min === slotA.start_min)).toBe(true);
   });
 });
