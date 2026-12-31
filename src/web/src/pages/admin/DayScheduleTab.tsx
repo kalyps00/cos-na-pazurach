@@ -39,7 +39,7 @@ import {
 } from '../../lib/format';
 import {
   buildReminderMessage,
-  buildWhatsAppHref,
+  buildSmsHref,
 } from '../../lib/reminders';
 
 function parseAddons(json: string): AddonSnapshot[] {
@@ -805,21 +805,19 @@ export function DayScheduleTab({
                       {a.client_phone && (
                         <>
                           <a
-                            href={buildWhatsAppHref(a.client_phone, reminderMsg)}
-                            target="_blank"
-                            rel="noreferrer"
+                            href={buildSmsHref(a.client_phone, reminderMsg)}
                             onClick={() => handleReminderClick(a)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
-                            WhatsApp
+                            Wyślij SMS
                           </a>
                           <a
                             href={`tel:${a.client_phone}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
                           >
                             <Phone className="w-3.5 h-3.5" />
-                            Zadzwoń
+                            {a.client_phone}
                           </a>
                         </>
                       )}
@@ -894,29 +892,41 @@ export function DayScheduleTab({
                             onFocus={(e) => e.currentTarget.select()}
                             className="w-full rounded-lg border border-[#e6d0d8] bg-white p-2 text-xs text-[#2b1f24] leading-relaxed"
                           />
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[11px] text-[#7a626b]">
-                              Odbiorca: <strong>{a.client_phone || 'brak numeru'}</strong>
+                              Odbiorca: <strong className="text-[#2b1f24]">{a.client_phone || 'brak numeru'}</strong>
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                copyToClipboard(generatedText, `gen-${a.id}-${generatorPreset}`, a)
-                              }
-                              className="px-3 py-1.5 rounded-lg bg-[#c94f7c] text-white text-xs font-bold inline-flex items-center gap-1"
-                            >
-                              {copiedKey === `gen-${a.id}-${generatorPreset}` ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  Skopiowano do schowka!
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  Kopiuj treść
-                                </>
+                            <div className="flex items-center gap-1.5">
+                              {a.client_phone && (
+                                <a
+                                  href={buildSmsHref(a.client_phone, generatedText)}
+                                  onClick={() => handleReminderClick(a)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold inline-flex items-center gap-1"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  Otwórz SMS
+                                </a>
                               )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copyToClipboard(generatedText, `gen-${a.id}-${generatorPreset}`, a)
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-[#c94f7c] text-white text-xs font-bold inline-flex items-center gap-1"
+                              >
+                                {copiedKey === `gen-${a.id}-${generatorPreset}` ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    Skopiowano!
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Kopiuj treść
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
